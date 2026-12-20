@@ -28,6 +28,14 @@ async function full(){
     format:'iife',target:'es2020',legalComments:'inline'
   }).outputFiles[0].text;
   const models=await require('./prepare.cjs')(process.argv[2]);
+  const motion=path.resolve(process.argv[2],'Miro.motion.json');
+  if(fs.existsSync(motion)){
+    const clip=JSON.parse(fs.readFileSync(motion,'utf8'));
+    assert(clip.bones.length===20 && clip.idle.length>24 && clip.impact>=0 && clip.impact<clip.jab.length);
+    assert([...clip.idle,...clip.jab].every(frame=>frame.length===80 && frame.every(Number.isFinite)));
+    models.find(model=>model.name==='Miro').motion=clip;
+    console.log('Miro: custom idle and jab enabled');
+  }
   const extra=[read('roster.js'),read('selection.js'),'window.arcAssets='+JSON.stringify(models)+';',bundle].join('\n');
   const license=read('node_modules/three/LICENSE');
   const content=page.replace('a two-fighter martial arts duel','a five-fighter martial arts duel')

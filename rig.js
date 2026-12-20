@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {miroMotion} from './motion.mjs';
 
 const {sin,cos,PI,min,max}=Math;
 const mix=(a,b,t)=>a+(b-a)*t;
@@ -22,7 +23,7 @@ function blade(short){
   part(length*.7,.008,.019,.125+length*.35,short?0x916aef:0xe5374d);
   return weapon;
 }
-function fighter(gltf,id){
+function fighter(gltf,id,clip){
   const body=gltf.scene,group=new T.Group(),bones={};
   group.add(body);
   body.traverse(m=>{
@@ -65,11 +66,13 @@ function fighter(gltf,id){
   const tmp=new T.Vector3(), tip=new T.Vector3();
   const rest=new Map();
   for(const b of Object.values(bones))rest.set(b,b.quaternion.clone());
+  const motion=clip?miroMotion(clip,bones,rest):null;
   function rotate(b,x=0,y=0,z=0){
     b.quaternion.copy(rest.get(b));b.rotateY(y);b.rotateX(x);b.rotateZ(z);
   }
   // Poses are evaluated from the simulation clock so hit-stop also freezes the rig.
   function pose(p,t,ko,won,portrait){
+    motion?.reset();
     const a=p.attack,kind=a?.key,heavy=kind==='heavy',special=kind==='skill'||kind==='ult';
     const guard=p.guarding?1:0,run=p.dash?1:0,air=p.y>0;
     const hurt=ko||!p.stun?0:sin(PI*.65*p.stun/p.stunMax);
@@ -136,6 +139,12 @@ function fighter(gltf,id){
       rotate(thigh,-lift,front?.09:-.19,s*(jizo?.04:.15));
       rotate(shin,knee);
       rotate(foot,lift-knee+(air?.36:0));
+    }
+    if(motion){
+      const weight=motion.apply(p,t,ko,won,portrait);
+      body.rotation.y=mix(body.rotation.y,1.45,weight);
+    }
+    for(const {foot} of arms){
       foot.updateWorldMatrix(true,false);
       ground=min(ground,tmp.setFromMatrixPosition(foot.matrixWorld).y);
     }
@@ -174,7 +183,7 @@ window.loadFighters=async canvas=>{
   for(const asset of window.arcAssets){
     const image=new Image();image.src=asset.face;await image.decode();faces.push(image);
     const bytes=Uint8Array.from(atob(asset.data),c=>c.charCodeAt(0));
-    const model=fighter(await loader.parseAsync(bytes.buffer,''),models.length);
+    const model=fighter(await loader.parseAsync(bytes.buffer,''),models.length,asset.motion);
     models.push(model);scene.add(model.group);asset.data=null;
   }
   return {faces,begin(stage){

@@ -187,6 +187,17 @@ function createView(canvas,layer,images){
           const [hx,hy]=hands[p.side];
           const power=a.key==='skill'||a.key==='ult';
           const active=a.t>=a.m.wind-2 && a.t<=a.m.wind+a.m.active+3;
+          // Keep Miro's unarmed strikes clean. Only show a flash on contact.
+          if(ui.rig&&p.id===1&&!power){
+            if(a.used&&g.freeze){
+              const r=8+g.freeze*4;
+              const flash=ctx.createRadialGradient(hx,hy,0,hx,hy,r);
+              flash.addColorStop(0,white);flash.addColorStop(.3,a.blocked?f.glow:gold);
+              flash.addColorStop(1,'#ff872000');
+              ctx.fillStyle=flash;ctx.fillRect(hx-r,hy-r,2*r,2*r);
+            }
+            continue;
+          }
           if(power||a.key==='heavy'){
             ctx.save();ctx.globalCompositeOperation='lighter';
             const rad=power?52:25;
