@@ -9,3 +9,7 @@ test-results/
 *.vrm
 *.vroid
 *.glb
+*.fbx
+*.blend
+*.blend1
+*.motion.json
