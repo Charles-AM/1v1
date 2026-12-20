@@ -14,7 +14,7 @@ const page = read('index.html')
     return '<script>' + source + '</script>';
   });
 assert.equal((page.match(/<script>/g)||[]).length, 5);
-assert.equal((page.match(/data:image\/webp/g)||[]).length, 2);
+assert.equal((page.match(/data:image\/webp/g)||[]).length, 4);
 assert(!/(?:src|href)="(?!data:|#)|url\((?!data:)/.test(page), 'Unbundled resource');
 const out = path.join(__dirname,'dist','Arc-Clash.html');
 fs.mkdirSync(path.dirname(out), {recursive:true});
@@ -28,7 +28,21 @@ async function full(){
     format:'iife',target:'es2020',legalComments:'inline'
   }).outputFiles[0].text;
   const models=await require('./prepare.cjs')(process.argv[2]);
-  const extra=[read('roster.js'),read('selection.js'),'window.arcAssets='+JSON.stringify(models)+';',bundle].join('\n');
+  const motion=path.resolve(process.argv[2],'Miro.motion.json');
+  if(fs.existsSync(motion)){
+    const clip=JSON.parse(fs.readFileSync(motion,'utf8'));
+    assert(clip.bones.length===20 && clip.idle.length>24 && clip.impact>=0 && clip.impact<clip.jab.length);
+    assert([...clip.idle,...clip.jab].every(frame=>frame.length===80 && frame.every(Number.isFinite)));
+    for(const key of ['cross','uppercut','roundhouse']){
+      if(!clip[key])continue;
+      const {frames,impact}=clip[key];
+      assert(impact>0&&impact<frames.length-1&&frames.every(f=>f.length===80&&f.every(Number.isFinite)));
+      console.log('Miro:',key,frames.length,'frames');
+    }
+    models.find(model=>model.name==='Miro').motion=clip;
+    console.log('Miro: custom idle and jab enabled');
+  }
+  const extra=[read('roster.js'),read('selection.js'),read('ultimate.js'),'window.arcAssets='+JSON.stringify(models)+';',bundle].join('\n');
   const license=read('node_modules/three/LICENSE');
   const content=page.replace('a two-fighter martial arts duel','a five-fighter martial arts duel')
     .replace('Nari versus Ren','Arc Clash fighter select')

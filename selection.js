@@ -1,14 +1,14 @@
 'use strict';
 function selection(ui,ctx,images,layer,tools){
-  const {text,box,fade,path,link,button,petals,soundIcon}=tools;
+  const {text,box,fade,path,link,button,weather,soundIcon,stage}=tools;
   const {hero,opponent,slot,mode,level,time,rig}=ui;
   const rival=mode==='local'?'PLAYER 2':mode==='practice'?'DUMMY':'CPU';
-  ctx.drawImage(images.terrace,0,0,1280,720);
+  ctx.drawImage(images[stage.id],0,0,1280,720);
   ctx.fillStyle='#090e24a1';ctx.fillRect(0,0,1280,720);
   fade(0,210,'#090c1c');fade(540,263,'#06091b');
-  petals(time,33);
+  weather(time);
   const ids=[hero,opponent];
-  rig.begin();
+  rig.begin(stage);
   ids.forEach((id,i)=>{
     const x=i?980:300;
     const f=Duel.fighters[id];
@@ -43,7 +43,7 @@ function selection(ui,ctx,images,layer,tools){
   text('SELECT '+(slot?rival:'PLAYER 1'),640,406,18,'#ffda83','center',false);
   text('Click either fighter to switch',640,431,15,'#d9e0f7','center',false);
   Duel.fighters.forEach((f,i)=>{
-    const x=58+i*235,y=473,w=225,h=91;
+    const x=58+i*235,y=459,w=225,h=91;
     const focus=link('pick'+i,x,y,w,h,'Choose '+f.name);
     const owner=ids.indexOf(i);
     const border=focus||slot===owner?'#ffdb83':owner>=0?f.color:'#393e53';
@@ -57,24 +57,37 @@ function selection(ui,ctx,images,layer,tools){
   });
   ['cpu','local','practice'].forEach((key,i)=>{
     const x=168+i*173,label=['VS CPU','LOCAL 2P','TRAINING'][i];
-    const hot=link(key,x-80,594,160,54,label);
-    text(label,x,621,22,key===mode?'#ffcf61':hot?'#fff':'#aab1c4','center',false);
-    if(mode===key)box(x-48,644,96,3,'#ffcf61',null,1);
+    const hot=link(key,x-80,638,160,54,label);
+    text(label,x,665,22,key===mode?'#ffcf61':hot?'#fff':'#aab1c4','center',false);
+    if(mode===key)box(x-48,688,96,3,'#ffcf61',null,1);
   });
   if(mode==='cpu'){
-    const hot=link('level',639,592,200,60,'Change CPU difficulty');
-    text('‹   '+['EASY','NORMAL','HARD'][level]+'   ›',737,622,20,hot?'#ffcd52':'#fff','center',false);
+    const hot=link('level',639,636,200,60,'Change CPU difficulty');
+    text('‹   '+['EASY','NORMAL','HARD'][level]+'   ›',737,666,20,hot?'#ffcd52':'#fff','center',false);
   }
-  button('play',mode==='practice'?'START TRAINING':'START DUEL',874,588,338,70,true);
-  text('MOUNT HUA     /     SUNSET TERRACE',640,690,14,'#919ab1','center',false);
+  button('play',mode==='practice'?'START TRAINING':'START DUEL',874,631,338,70,true);
 }
 
-function technique(ctx,p,t,f,path){
-  const {key,m}=p.attack,ult=key==='ult',skill=key==='skill'||ult;
+function technique(ctx,p,t,f,path,hx,hy){
+  const {key,m}=p.attack,skill=key==='skill';
   const reach=m.reach;
+  if(p.id===1&&skill){
+    // Iron Rush trails the driving fist.
+    const phase=Math.max(0,p.attack.t-m.wind)/(m.active+3);
+    ctx.translate(hx,hy);
+    ctx.globalAlpha=Math.max(0,1-phase*phase);
+    ctx.shadowBlur=9;
+    for(let i=-3;i<=3;i++){
+      const y=i*9;
+      path([[-118-13*(i*i%5),y*1.8],[5,y*.38],[-37,y*.53+5]],i%2?f.color:f.glow);
+    }
+    ctx.strokeStyle='#e7faff';ctx.lineWidth=3;
+    ctx.beginPath();ctx.ellipse(7,0,14+phase*17,34+phase*42,-.14,0,2*Math.PI);ctx.stroke();
+    return;
+  }
   ctx.translate(0,-148);
   if(p.id===2&&(skill||key==='heavy')){
-    const count=ult?9:skill?6:3;
+    const count=skill?6:3;
     for(let i=0;i<count;i++){
       const x=79+(reach-90)*(i+1)/count,h=75+(i+1)*85/count+Math.sin(i*13+t*.2)*14;
       path([[x-25,143],[x+12,-h*.45],[x+20,139]],'#3183daba',f.glow,2);
@@ -82,7 +95,7 @@ function technique(ctx,p,t,f,path){
     }
   }else if(p.id===0||p.id===4){
     ctx.save();ctx.translate(35,12);ctx.rotate(p.id===4?-.35:.24);
-    ctx.scale(reach-35,ult?142:87);ctx.beginPath();
+    ctx.scale(reach-35,87);ctx.beginPath();
     ctx.arc(0,0,1,-1.64,.64);ctx.arc(0,0,.94,.64,-1.64,true);
     ctx.fillStyle=f.glow;ctx.fill();ctx.restore();
     if(skill)for(let i=0;i<16;i++){
@@ -90,13 +103,13 @@ function technique(ctx,p,t,f,path){
       ctx.fillStyle=i%2?f.glow:f.color;ctx.fill();
     }
   }else{
-    for(let i=0;i<(ult?10:4);i++){
+    for(let i=0;i<4;i++){
       const y=(i-2)*13+Math.sin(t+i)*8;
       path([[skill?-84:30,y+12],[reach-20,y-8],[reach,y-6]],i%2?f.glow:f.color);
     }
     if(skill){
       ctx.strokeStyle=f.glow;ctx.lineWidth=3;ctx.beginPath();
-      ctx.ellipse(reach-24,0,18,ult?103:59,-.1,0,Math.PI*2);ctx.stroke();
+      ctx.ellipse(reach-24,0,18,59,-.1,0,Math.PI*2);ctx.stroke();
     }
   }
 }

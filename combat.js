@@ -19,9 +19,9 @@ const Duel = (() => {
   ];
   function player(id,side){
     return {id,side,x:side?852:428,face:side?-1:1,y:0,vy:0,vx:0,walk:0,stride:0,
-      hp:1000,trail:1000,meter:35,guard:100,guardDelay:0,guarding:false,parry:0,
+      hp:1000,trail:1000,meter:35,guard:100,guardDelay:0,guarding:false,parry:0,duck:0,
       parryDelay:0,stun:0,stunMax:0,dash:0,dashDelay:0,dashDir:1,hit:0,
-      attack:null,buffer:null,chain:0,combo:0,comboTime:0,notice:'',noticeTime:0};
+      roll:null,rollDelay:0,lastBack:-Infinity,prevDir:0,attack:null,buffer:null,chain:0,combo:0,comboTime:0,notice:'',noticeTime:0};
   }
   function create(mode='cpu',hero=0,level=1,random=Math.random,opponent=hero===0?1:0){
     const game={mode,hero,level,random,opponent,wins:[0,0],round:1,tick:0,events:[]};
@@ -30,10 +30,13 @@ const Duel = (() => {
   }
   function reset(g){
     g.p=[player(g.hero,0),player(g.opponent,1)];
+    if(g.mode==='practice'&&fighters[g.hero].training){
+      g.p[0].x=563;g.p[1].x=717;
+    }
     g.phase=g.mode==='practice'?'fight':'intro';
     g.delay=g.phase==='intro'?102:0;
     g.remaining=60*75;
-    g.freeze=0;
+    g.freeze=0;g.ultimateHit=null;
     g.winner=-1;
     g.events=[];
     g.brain={wait:25,input:{},rest:0};
@@ -43,8 +46,21 @@ const Duel = (() => {
     g.events.push({type,side:p.side,x:p.x,y:p.y,...extra});
   }
   function notice(p,text,n=40){p.notice=text;p.noticeTime=n;}
-  function begin(g,p,key){
-    const m=moves[p.id][key];
+  function begin(g,p,key,input={},forced){
+    const style=fighters[p.id].karate;
+    let form=forced;
+    if(style&&!form){
+      if(key==='light'){
+        if(p.chain===2)form='uppercut';
+        else if(p.chain===1)form='cross';
+        else if(!p.y&&input.guard)form='intercept';
+        else if(!p.y&&p.lungeUntil>=g.tick)form='lunge';
+        else form='jab';
+      }else if(key==='heavy'){
+        form=p.y?'flying':p.chain===2?'roundhouse':input.duck?'sweep':'front';
+      }
+    }
+    const m=style?.[form]||moves[p.id][key];
     if(p.meter<m.cost){
       notice(p,'NEED '+m.cost+' FOCUS');
       return;
@@ -53,7 +69,18 @@ const Duel = (() => {
     p.repeat=p.lastMove===key && g.tick-p.lastAttack<115 ? p.repeat+1 : 1;
     p.lastAttack=g.tick;
     p.lastMove=key;
-    p.attack={key,m,t:0,used:false,follow:p.chain};
+    p.attack={key,m,t:0,used:false,follow:p.chain,form};
+    // Select the kick stance once. The setup step never follows a retreating
+    // target, increases the damage range, or pushes the defender away.
+    const kickGap=fighters[p.id].kickGaps?.[form||key]||
+      (key==='light'&&p.chain===1?fighters[p.id].kickGaps?.follow:0);
+    if(kickGap){
+      const distance=(g.p[1-p.side].x-p.x)*p.face;
+      const spacing=Math.min(m.reach-2,kickGap);
+      const step=p.y?0:clamp(spacing-distance,0,26);
+      Object.assign(p.attack,{kickGap,spacing,step});
+    }
+    p.lungeUntil=p.lastForward=-Infinity;
     p.chain=0;
     p.guarding=false;
     p.parry=0;
@@ -63,17 +90,59 @@ const Duel = (() => {
       event(g,'charge',p,{key});
     }
   }
+  function queue(p,key,life){
+    const a=p.attack;
+    if((a?.form==='jab'||a?.form==='cross')&&['light','heavy','skill','ult'].includes(key)){
+      // Save a fast third tap while waiting for the jab to connect.
+      if(a.form==='jab'&&p.buffer?.key==='light'){
+        a.finish=key;return;
+      }
+      life=Math.max(life,a.m.wind+6);
+    }
+    p.buffer={key,life};
+  }
+  const wall=93;
+  // Six frames to load, 22 per revolution, then eight to stand up.
+  function startRoll(g,p){
+    const room=p.face===1?p.x-wall:1280-wall-p.x;
+    if(room<108){notice(p,'NO ROOM',24);return;}
+    const turns=room<304?1:2;
+    const total=6+22*turns+8;
+    p.roll={t:0,turns,total,distance:Math.min(room,turns*218)};
+    p.rollDelay=total+44;
+    p.buffer=null;p.guarding=false;p.parry=0;p.duck=0;p.vx=0;
+    p.lastForward=p.lungeUntil=-Infinity;
+    notice(p,turns===2?'DOUBLE BACK ROLL':'BACK ROLL',total);
+  }
+  function advanceRoll(g,p){
+    const r=p.roll;
+    const span=r.turns*22;
+    const progress=t=>{
+      const x=clamp((t-4)/(span+4),0,1);
+      return x-Math.sin(2*Math.PI*x)/(2*Math.PI)*.42;
+    };
+    p.x-=p.face*r.distance*(progress(r.t+1)-progress(r.t));
+    r.t++;
+    r.phase=clamp((r.t-6)/22,0,r.turns);
+    const cycle=(r.t-6)%22;
+    r.evading=r.t>6&&r.t<6+span&&cycle>=3&&cycle<=17;
+    if(r.t===6||r.turns===2&&r.t===28)event(g,'roll',p);
+    if(r.t===6+span)event(g,'land',p);
+    if(r.t>=r.total)p.roll=null;
+  }
   function control(g,p,q,input){
     const dir=(input.right?1:0)-(input.left?1:0);
     p.walk=0;
-    for(const key of ['hit','parry','parryDelay','dashDelay','guardDelay','noticeTime','comboTime']){
+    for(const key of ['hit','parry','parryDelay','dashDelay','rollDelay','guardDelay','noticeTime','comboTime']){
       if(p[key]>0)p[key]--;
     }
     if(!p.comboTime)p.combo=0;
     p.trail=Math.max(p.hp,p.trail-3.8);
     p.meter=Math.min(100,p.meter+.055);
     if(!p.guardDelay&&!p.guarding)p.guard=Math.min(100,p.guard+.7);
-    if(input.press) p.buffer={key:input.press,life:8};
+    const tap=input.tap||(dir!==p.prevDir?dir:0);
+    p.prevDir=dir;
+    if(input.press)queue(p,input.press,8);
     else if(p.buffer && --p.buffer.life<=0)p.buffer=null;
     p.x+=p.vx; p.vx*=.80;
     if(p.y>0||p.vy>0){
@@ -81,27 +150,51 @@ const Duel = (() => {
       if(p.y<=0){p.y=0;p.vy=0;event(g,'land',p);}
     }
     if(p.stun>0){p.stun--;p.guarding=false;return;}
+    const karate=fighters[p.id].karate;
+    if(p.roll){advanceRoll(g,p);return;}
+    if(fighters[p.id].stanceGap&&tap&&!p.attack&&!p.dash&&!p.y){
+      const back=tap===-p.face&&!input.guard&&!input.duck&&!p.buffer&&!p.rollDelay;
+      if(back&&p.backDir===tap&&g.tick-p.lastBack<=16){
+        p.lastBack=-Infinity;
+        startRoll(g,p);
+        if(p.roll){advanceRoll(g,p);return;}
+      }
+      p.backDir=tap;
+      p.lastBack=back?g.tick:-Infinity;
+      if(karate&&tap===p.face){
+        if(g.tick-p.lastForward<=15)p.lungeUntil=g.tick+12;
+        p.lastForward=g.tick;
+      }
+    }
+    let finish;
     if(p.attack){
       const a=p.attack;
       if(a.t>=a.m.total) p.attack=null;
-      else if(a.used && a.key==='light' && a.t>=a.m.wind+5 && !a.blocked && p.buffer &&
+      else if(a.used && a.key==='light' && (!karate||a.form==='jab'||a.form==='cross') &&
+        a.t>=a.m.wind+5 && !a.blocked && p.buffer &&
         ['light','heavy','skill','ult'].includes(p.buffer.key) && a.follow<2 &&
         p.meter>=moves[p.id][p.buffer.key].cost){
-        p.chain=a.follow+1; p.attack=null;
+        p.chain=a.follow+1;finish=a.finish;p.attack=null;
       }
     }
     if(!p.attack&&!p.dash){
       p.face=q.x>=p.x?1:-1;
       const key=p.buffer?.key;
+      if(karate&&key==='heavy'&&input.jumpWithKick&&!p.y){
+        p.vy=17.5;p.y=1;
+      }
       if(key==='dash' && !p.dashDelay && !p.y){
         p.dash=12;p.dashDir=dir||p.face;p.dashDelay=41;
         p.guarding=false;p.buffer=null;event(g,'dash',p);
       }else if(key==='jump'&&!p.y){
         p.vy=17.5;p.y=1;p.buffer=null;p.guarding=false;
       }else if(moves[p.id][key]){
-        begin(g,p,key);p.buffer=null;
+        begin(g,p,key,input);p.buffer=null;
+        if(finish&&p.attack?.form==='cross')queue(p,finish,13);
       }
     }
+    // Lower into a dodge over four ticks. Committing to an action ends it.
+    p.duck=(p.y||p.attack||p.dash)?0:clamp(p.duck+(input.duck ? .25 : -.25),0,1);
     if(p.dash){
       p.x+=p.dashDir*(6+p.dash*.98);
       p.dash--;
@@ -110,8 +203,23 @@ const Duel = (() => {
     if(p.attack){
       const {key,m,t}=p.attack;
       const start=Math.floor(m.wind*.56);
-      if(t>=start && t<m.wind+m.active) p.x+=p.face*m.drive/(m.wind+m.active-start);
-      if(t===m.wind) event(g,'swing',p,{key});
+      const {step,spacing}=p.attack;
+      if(step&&t<start){
+        // Ease the supporting foot back during the chamber, before extension.
+        const ease=x=>x*x*(3-2*x);
+        const shift=step*(ease((t+1)/start)-ease(t/start));
+        p.x-=p.face*clamp(spacing-(q.x-p.x)*p.face,0,shift);
+      }
+      // Close the gap without pushing the other fighter through the arena.
+      // Only the hit response can move a stationary defender.
+      if(!p.attack.used && t>=start && t<m.wind+m.active){
+        const above=Math.abs(p.y-q.y)>115&&p.attack.form!=='flying';
+        const space=spacing||bodyGap(p);
+        const room=above?m.drive:(q.x-p.x)*p.face-space;
+        const drive=m.drive/(m.wind+m.active-start);
+        p.x+=p.face*clamp(room,0,drive);
+      }
+      if(t===m.wind&&m.active) event(g,'swing',p,{key});
       return;
     }
     if(input.guard&&!p.y){
@@ -119,6 +227,7 @@ const Duel = (() => {
       p.guarding=true;
     }else{
       p.guarding=false;p.parry=0;
+      if(input.duck&&!p.y)return;
       const dx=dir*fighters[p.id].speed*(p.y ? .82 : 1);
       p.walk=dir*p.face;p.x+=dx;p.stride+=dx*p.face/33;
     }
@@ -129,17 +238,33 @@ const Duel = (() => {
     const d=(q.x-p.x)*p.face;
     if(d < -22 || d>a.m.reach)return false;
     if(q.dash>=6 && q.dash<=10)return false;
+    if(q.duck>=.75 && a.key==='light')return false;
+    if(q.roll?.evading&&a.form!=='sweep'&&(a.key==='light'||a.key==='heavy'))return false;
     const height=q.y-p.y;
+    if(a.form==='sweep')return q.y<38;
+    if(a.form==='flying')return height>=-183&&height<=105;
     return height<=(a.key==='ult'?220:a.key==='heavy'?161:126) && height>=-147;
   }
   function stagger(p,frames){
     p.stun=p.stunMax=frames;
-    p.attack=null;p.dash=0;p.guarding=false;p.buffer=null;p.parry=0;
+    p.roll=null;p.lastBack=-Infinity;
+    p.attack=null;p.dash=0;p.guarding=false;p.buffer=null;p.parry=0;p.duck=0;
   }
   function resolve(g,p,q,a){
     const {key,m}=a;
     a.used=true;
-    const impact={key,x:q.x-p.face*35,y:q.y+145};
+    a.contactDistance=Math.abs(q.x-p.x);
+    const height={jab:192,cross:215,uppercut:244,roundhouse:174,sweep:36,front:193,
+      flying:74,lunge:172,riposte:215}[a.form]??(fighters[p.id].karate?(key==='ult'?244:215):145);
+    const y=key==='ult'&&p.id===4?221:height;
+    const impact={key,x:q.x-p.face*(q.guarding?46:24),y:clamp(p.y+y,q.y+26,q.y+250)};
+    if(q.attack?.form==='intercept'&&q.attack.t<q.attack.m.wind&&
+       (key==='light'||key==='heavy')&&Math.abs(q.x-p.x)<=170){
+      stagger(p,23);
+      q.face=p.x>=q.x?1:-1;
+      begin(g,q,'light',{},'riposte');
+      g.freeze=6;notice(q,'ITTO-KAMI COUNTER');event(g,'parry',q,impact);return;
+    }
     if(q.guarding&&q.parry>0){
       stagger(p,29);p.vx=-p.face*5;q.parry=0;q.meter=Math.min(100,q.meter+25);
       g.freeze=8;notice(q,'PERFECT PARRY');event(g,'parry',q,impact);return;
@@ -158,7 +283,13 @@ const Duel = (() => {
     const scaling=key==='light' && p.repeat>3 ? .65 : 1;
     const damage=Math.round(m.damage*scaling*(counter?1.2:1)*Math.max(.65,1-.08*p.combo));
     q.hp=Math.max(0,q.hp-damage);
-    q.vx=p.face*(key==="light" && a.follow===2 ? 15 : m.push);
+    q.vx=p.face*(key==="light" && a.follow===2 && !a.form ? 15 : m.push);
+    if(fighters[p.id].karate&&key==='ult'){
+      q.vy=16;q.y=Math.max(1,q.y);
+    }else if(a.form==='uppercut'){
+      q.vy=12;q.y=Math.max(1,q.y);notice(p,'RISING FIST');
+    }else if(a.form==='roundhouse')notice(p,'ROUNDHOUSE');
+    else if(a.form==='sweep')notice(p,'LEG SWEEP');
     q.meter=Math.min(100,q.meter+damage*.12);p.meter=Math.min(100,p.meter+(m.cost?0:damage*.21));
     if(p.id===4 && (key==='skill'||key==='ult')){
       q.vy=key==='ult'?15:10;
@@ -169,8 +300,19 @@ const Duel = (() => {
     if(blocked){notice(q,'GUARD BREAK');q.guard=45;}
     else if(counter)notice(p,'COUNTER');
     p.combo++;p.comboTime=m.stun+9;
+    if(g.mode==='practice'&&!p.side){
+      g.lastHit={form:a.form||a.key,damage,follow:a.follow,tick:g.tick};
+    }
     stagger(q,blocked?44:m.stun);
+    q.reaction=fighters[p.id].karate&&key==='ult'?'uppercut':a.form;
     g.freeze=key==='ult'?12:key==='light'?4:7;
+    // Only confirmed ultimates get the cinematic hit. A guard break counts,
+    // but a parry, normal block or miss never triggers the finishing effect.
+    if(key==='ult'&&fighters[p.id].training){
+      g.ultimateHit={side:p.side,id:p.id,face:p.face,x:impact.x,y:impact.y,
+        age:0,damage,ground:q.y};
+      g.freeze=15;
+    }
     event(g,'hit',p,{...impact,damage});
   }
   function cpu(g){
@@ -219,22 +361,28 @@ const Duel = (() => {
     else if(rand()<.64)b.input={guard:true};
     return b.input;
   }
+  const bodyGap=p=>fighters[p.id].stanceGap??117;
   function separate(a,b){
-    const limit=93;
+    const limit=wall;
     const keep=p=>{p.x=clamp(p.x,limit,1280-limit);};
     keep(a);keep(b);
-    if(Math.abs(a.y-b.y)>115)return;
+    // A committed flying kick occupies a lane until it lands or misses.
+    const flying=[a,b].some(p=>p.attack?.form==='flying'&&p.attack.t<p.attack.m.wind+p.attack.m.active);
+    if(Math.abs(a.y-b.y)>(flying?183:115))return;
     const [l,r]=a.x<=b.x?[a,b]:[b,a];
-    if(r.x-l.x<117){
-      const middle=clamp((r.x+l.x)/2,limit+58.5,1280-limit-58.5);
-      l.x=middle-58.5;r.x=middle+58.5;
+    const gap=bodyGap(l);
+    if(r.x-l.x<gap){
+      const half=gap/2;
+      const middle=clamp((r.x+l.x)/2,limit+half,1280-limit-half);
+      l.x=middle-half;r.x=middle+half;
     }
   }
   function step(g,left={},right={}){
     g.events=[];
     if(g.phase==='over')return;
+    if(g.ultimateHit&&++g.ultimateHit.age>=44)g.ultimateHit=null;
     if(g.freeze){
-      for(const [i,input] of [left,right].entries())if(input.press)g.p[i].buffer={key:input.press,life:10};
+      for(const [i,input] of [left,right].entries())if(input.press)queue(g.p[i],input.press,10);
       g.freeze--;return;
     }
     g.tick++;
@@ -247,7 +395,8 @@ const Duel = (() => {
       return;
     }
     const [a,b]=g.p;
-    const bot=g.mode==='cpu'?cpu(g):g.mode==='practice'?{}:right;
+    const drill=g.drill&&g.tick%110===30&&!b.stun&&!b.attack;
+    const bot=g.mode==='cpu'?cpu(g):g.mode==='practice'?(drill?{press:'light'}:{}):right;
     control(g,a,b,left);control(g,b,a,bot);
     separate(a,b);
     const hits=[contacts(a,b),contacts(b,a)], attacks=[a.attack,b.attack];

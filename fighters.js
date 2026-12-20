@@ -71,9 +71,10 @@ const Models = (() => {
     const air=Math.min(1,p.y/90), dash=p.dash?1:0, walking=p.walk!==0&&!air;
     const speed=Number(walking)+dash+strike;
     const pulse=sin(t*.095+3*p.side);
-    const drop=guard*12+wind*10+12*strike+dash*26+recoil*10+air*12+(ko?68:0);
+    const duck=p.duck||0;
+    const drop=duck*67+guard*12+wind*10+12*strike+dash*26+recoil*10+air*12+(ko?68:0);
     const hip=[0,124-drop+pulse*1.8+(walking?3*cos(p.stride*2):0),0];
-    const lean=11+strike*(strong?36:23)-wind*19-recoil*44+dash*37+(ko?30:0);
+    const lean=11+duck*35+strike*(strong?36:23)-wind*19-recoil*44+dash*37+(ko?30:0);
     const twist=.6-.2*wind+.46*strike;
     const neck=add(hip,[lean,87-lean*lean*.004-(ko?31:0),2]);
     const torso=(u,dx=0,z=0)=>add(mix(hip,neck,u),rotate([dx,0,z],-twist));

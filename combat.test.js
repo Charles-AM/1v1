@@ -142,7 +142,7 @@ test('Jizo controls distance, Yuzo launches and Hikuto closes a gap',()=>{
 test('every move renders through the active window and ultimate intro',()=>{
   const fs=require('node:fs'),vm=require('node:vm');
   const context=vm.createContext({window:{loadFighters:true}});
-  for(const name of ['combat','roster','selection','view']){
+  for(const name of ['combat','roster','selection','ultimate','view']){
     vm.runInContext(fs.readFileSync(__dirname+'/'+name+'.js','utf8'),context);
   }
   const game=vm.runInContext('installRoster(Duel); Duel',context);
@@ -153,12 +153,120 @@ test('every move renders through the active window and ultimate intro',()=>{
   const rig={begin:noop,render:noop,fight:()=>[350,320],faces:game.fighters.map(()=>({width:320,height:320}))};
   for(const id of game.fighters.keys()){
     const g=game.create('practice',id);
-    const ui={game:g,rig,screen:'fight',mode:'practice',shake:0,sparks:[]};
+    const ui={game:g,hero:id,rig,screen:'fight',mode:'practice',shake:0,sparks:[]};
     for(const [key,m] of Object.entries(game.moves[id])){
       for(const t of [0,m.wind,m.wind+m.active,m.total]){
         g.p[0].attack={key,m,t};
         draw(ui);
       }
     }
+  }
+});
+
+test('all arena choices render in both editions and cover the playfield on desktop and touch',()=>{
+  const fs=require('node:fs'),vm=require('node:vm'),noop=()=>{};
+  for(const full of [false,true]){
+    const context=vm.createContext({window:{loadFighters:full},Mesh:{renderer:()=>({clear:noop,view:noop,finish:noop})},
+      Models:{draw:()=>[0,0]}});
+    for(const name of ['combat','roster','selection','ultimate','view']){
+      vm.runInContext(fs.readFileSync(__dirname+'/'+name+'.js','utf8'),context);
+    }
+    const game=vm.runInContext(full?'installRoster(Duel); Duel':'Duel',context);
+    const stages=vm.runInContext('arenas',context);
+    const images={rivals:{}};
+    const html=fs.readFileSync(__dirname+'/index.html','utf8');
+    for(const {id} of stages){
+      assert(html.includes('id="'+id+'" src="art/'+id+'.webp"'));
+      assert(fs.existsSync(__dirname+'/art/'+id+'.webp'));
+      images[id]={naturalWidth:1672,naturalHeight:941};
+    }
+    const paints=[],gradient=()=>({addColorStop:noop});
+    const pen=new Proxy({createLinearGradient:gradient,createRadialGradient:gradient,
+      drawImage:(...args)=>paints.push(args)},{get:(o,k)=>o[k]??noop});
+    const draw=context.createView({getContext:()=>pen},{},images);
+    let lighting;
+    const rig=full?{begin:s=>{lighting=s;},render:noop,fight:()=>[0,0],faces:game.fighters.map(()=>({}))}:null;
+    for(const stage of stages)for(const touch of [false,true]){
+      const ui={stage,rig,hero:0,opponent:1,slot:0,level:1,time:0,mode:'cpu',screen:'menu',touch,
+        game:game.create('cpu',0),shake:8,sparks:[]};
+      const picks=draw(ui).filter(item=>item.id.startsWith('stage-'));
+      assert.equal(picks.length,3);
+      assert(picks.some(p=>p.id==='stage-'+stage.id && p.label.includes(stage.name)));
+      ui.screen='fight';paints.length=0;draw(ui);
+      if(full)assert.equal(lighting,stage);
+      const strips=paints.filter(args=>args[0]===images[stage.id]);
+      let edge=0;
+      for(const args of strips){
+        const [x,y,w,h]=args.slice(-4);
+        assert(x<=0 && x+w>=1280 && y<=edge);
+        edge=y+h;
+      }
+      assert(edge>=720);
+    }
+  }
+});
+
+test('holding duck evades light attacks, plants the feet and releases into a jump',()=>{
+  const g=fight(1,139);
+  const [p,q]=g.p;
+  const x=q.x;
+  step(g,{press:'light'},{duck:true,left:true});
+  run(g,p.attack.m.total,{}, {duck:true,left:true});
+  assert.equal(q.duck,1);
+  assert.equal(q.hp,1000);
+  assert.equal(q.x,x);
+  run(g,4);
+  assert.equal(q.duck,0);
+  run(g,4,{}, {duck:true});
+  step(g,{}, {duck:true,press:'jump'});
+  assert(q.y>0);
+  assert.equal(q.duck,0);
+  run(g,5,{}, {duck:true});
+  assert.equal(q.duck,0);
+});
+
+test('ducking does not avoid a heavy, skill or ultimate, or protect a counterattack',()=>{
+  for(const key of ['heavy','skill','ult']){
+    const g=fight(0,140);
+    g.p[0].meter=100;
+    step(g,{press:key},{duck:true});
+    run(g,60,{}, {duck:true});
+    assert(g.p[1].hp<1000,key);
+  }
+  const g=fight();
+  run(g,4,{duck:true});
+  step(g,{duck:true,press:'light'});
+  assert.equal(g.p[0].duck,0);
+  assert.equal(g.p[0].attack.key,'light');
+});
+
+test('ultimate artwork renders across charge, impact and recovery with reduced motion support',()=>{
+  const fs=require('node:fs'),vm=require('node:vm');
+  const ctx=vm.createContext({});
+  for(const file of ['combat','roster','ultimate']){
+    vm.runInContext(fs.readFileSync(__dirname+'/'+file+'.js','utf8'),ctx);
+  }
+  const duel=vm.runInContext('installRoster(Duel); Duel',ctx);
+  const finite=(...args)=>args.flat(2).forEach(v=>{if(typeof v==='number')assert(Number.isFinite(v));});
+  const gradient=()=>({addColorStop:finite});
+  const pen=new Proxy({createLinearGradient:gradient,createRadialGradient:gradient},{get:(o,key)=>o[key]??finite});
+  for(const id of duel.fighters.keys()){
+    const g=duel.create('practice',id);
+    let sawHit=false,zoomed=false;
+    for(let i=0;i<130;i++){
+      duel.step(g,i===0?{press:'ult'}:{});
+      for(const reduced of [true,false]){
+        const frame=ctx.ultimateFrame(g,reduced);
+        if(!frame)continue;
+        if(reduced){assert.equal(frame.zoom,0);assert.equal(frame.shake,0);}
+        else if(frame.hit&&frame.zoom>.2)zoomed=true;
+        if(frame.hit)sawHit=true;
+        const fx=ctx.ultimateArt(pen,frame,{path:finite,text:finite,roster:duel.fighters,
+          sx:x=>x,camY:581,zoom:1.2+frame.zoom,shake:frame.shake});
+        fx.backdrop();fx.foreground([[600,350],[700,350]]);fx.title({width:320,height:320});
+      }
+    }
+    assert(sawHit&&zoomed);
+    assert.equal(ctx.ultimateFrame(g,false),null);
   }
 });

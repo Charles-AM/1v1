@@ -10,15 +10,20 @@ Open `index.html` in a browser with the art folder and scripts beside it. Or run
 
 Click a fighter portrait, choose a mode, and start. The CPU difficulty button cycles between Easy, Normal and Hard. Local 2P requires a shared keyboard. In Training, the dummy recovers after a combo and you have unlimited focus. Touch devices have an on-screen pad for Player 1. Landscape is recommended.
 
+Choose an arena on fighter select in either edition. Sunset Terrace has drifting petals, Frostfang Ridge has blowing snow, and Wardrum Gate has rising embers under an eclipse. The 3D edition also changes the lighting on the fighters. Every stage uses the same combat rules. Rematches keep the current arena. The browser remembers the last selection when local storage is available.
+
 | Action | Player 1 | Player 2 |
 | --- | --- | --- |
-| Move | A / D | Left / Right |
-| Jump | W | Up |
+| Move | ← / → | A / D |
+| Jump | ↑ | W |
+| Duck (hold) | ↓ | S |
 | Light / heavy | J / K | 1 / 2 |
 | Guard / dash | L / U | 3 / 4 |
 | Skill / ultimate | I / O | 5 / 6 |
 | Pause | Esc | Esc |
 
+- In Training and VS CPU, Player 1 also supports WASD and numeric keypad 4 / 6 / 8 / 2 for left, right, jump and duck. In Local 2P, WASD and the number keys belong to Player 2.
+- Hold Down to duck under light attacks. Heavy attacks, skills and ultimates still connect. Release to stand or press Up to jump.
 - Time a guard within five simulation ticks of impact to parry. Holding it blocks damage but costs guard. Heavy and special attacks deal chip damage.
 - When a light attack connects, chain a second light or spend focus on a skill. Repeating the same light attack reduces damage after three. Attack recovery leaves you vulnerable after a miss.
 - Skills cost 30 focus. Petal Step closes gaps. Echo Seal reaches across the stage. At 100 focus use Thousand Petals or Void Breaker.
@@ -67,3 +72,53 @@ The local build strips unused morph targets, repacks textures and keeps the skel
 ### Recovery
 
 Check out a previous checkpoint in a separate directory with `git worktree add ../arc-restore <commit>`. The original two-character build at `6d6b885` runs directly from index.html. For a checkpoint with the five-fighter renderer, follow the local build instructions above.
+
+### Double back roll
+
+In the five-fighter build, tap away from the opponent twice within 16 frames (about a quarter second). Use ← ← when facing right and → → when facing left. Local Player 2 uses A or D. A single tap or a held direction still walks.
+
+Two rolls take just under a second. The middle of each roll avoids ordinary light and heavy strikes. A sweep, skill or ultimate still connects if it reaches you. Near an arena edge, the fighter rolls once or shows **NO ROOM**. Training displays the recovery timer.
+
+### Training and specials
+
+Each 3D fighter starts Training within striking range, with unlimited Focus. On desktop, click the named moves above the guide or use **I** for the 30 Focus skill and **O** for the 100 Focus ultimate. Local Player 2 uses **5** and **6**. On touch screens, use Skill or Ult. Press R to reset positions and T to toggle dummy attacks in Training.
+
+Unarmed strikes use a two-joint adjustment for close contact. The hand or foot stops at the near side of the opponent or their guard. The simulation uses attack windows, distance and height for damage. Weapons and ranged effects use their own reach.
+
+### Miro motion playtest
+
+Pick Miro as Player 1 in Training. He starts within jab range. Tap the keys in sequence. The first two punches must land to unlock a finisher. The guide highlights the selected technique and shows damage from the last hit.
+
+| Input | Technique |
+| --- | --- |
+| J, J, J | Jab, cross, rising uppercut. Launches the opponent. |
+| J, J, K | Jab, cross, roundhouse. Creates distance. |
+| K | Front kick |
+| Down + K | Low sweep. A jumping rival avoids it. |
+| Up then K | Flying kick |
+| Double-tap toward the opponent, then J | Lunging punch |
+| Hold L and tap J just before a close strike | Intercept and counter |
+| I or J, J, I | Iron Rush. Drive forward with a straight punch. |
+| O or J, J, O | Mountain Breaker. Launch a rival with a rising blow. |
+
+The five-fighter build optionally reads `Miro.motion.json` beside the VRM files. Miro uses captured motion for idle, jab, cross, uppercut and roundhouse. His counter and Iron Rush reuse the cross. Mountain Breaker uses the rising uppercut. The other techniques use procedural poses. The simulation controls movement, contact and recovery. A build without the motion file uses procedural poses throughout.
+
+### Rebuilding the local motion file
+
+Download Mixamo clips on X Bot as binary FBX without skin at 60 fps, with no keyframe reduction. Keep these files, the VRMs and baked motion outside the public repository.
+
+| Motion | Local filename |
+| --- | --- |
+| Fighting Idle | `Fighting Idle.fbx` |
+| Boxing Leading Hand Jab | `Boxing.fbx` |
+| Short Jab Cross | `Jab Cross.fbx` |
+| Standing Left Uppercut Punch | `Uppercut.fbx` |
+| Roundhouse Kick With The Rear Foot | `Kicking.fbx` |
+
+From the project directory on macOS, replace the animation folder below with your private folder. This example assumes the five VRMs live one level above the project.
+
+```sh
+/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python-exit-code 1 --python bake_miro.py -- ../Miro.vrm /path/to/animations ../Miro.motion.json
+npm run build -- ..
+npm test
+```

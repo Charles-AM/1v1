@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Arc Clash | Mount Hua</title>
+<title>Arc Clash | Fighter Select</title>
 <meta name="theme-color" content="#060810">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
@@ -13,13 +13,14 @@
   <div id="screen">
     <canvas id="arena" width="1280" height="720" aria-label="Nari versus Ren"></canvas>
     <div id="buttons"></div>
-    <div id="load" role="status">Loading Mount Hua…</div>
+    <div id="load" role="status">Loading arenas…</div>
   </div>
   <section id="pad" aria-label="Touch controls" hidden>
     <div class="cluster move">
       <button data-input="left" aria-label="Left">◀</button>
       <button data-input="right" aria-label="Right">▶</button>
       <button data-input="jump">Jump</button>
+      <button data-input="duck">Duck</button>
       <button data-input="dash">Dash</button>
     </div>
     <div class="cluster hit">
@@ -35,6 +36,8 @@
 </main>
 <img id="rivals" src="art/rivals.webp" hidden alt="">
 <img id="terrace" src="art/terrace.webp" hidden alt="">
+<img id="summit" src="art/summit.webp" hidden alt="">
+<img id="siege" src="art/siege.webp" hidden alt="">
 <script src="combat.js"></script>
 <script src="mesh.js"></script>
 <script src="fighters.js"></script>
