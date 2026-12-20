@@ -27,8 +27,7 @@ async function full(){
     entryPoints:[path.join(__dirname,'rig.js')],bundle:true,write:false,minify:true,
     format:'iife',target:'es2020',legalComments:'inline'
   }).outputFiles[0].text;
-  const models=process.env.ARC_CACHE?JSON.parse(fs.readFileSync(process.env.ARC_CACHE)):
-    await require('./prepare.cjs')(process.argv[2]);
+  const models=await require('./prepare.cjs')(process.argv[2]);
   const extra=[read('roster.js'),read('selection.js'),'window.arcAssets='+JSON.stringify(models)+';',bundle].join('\n');
   const license=read('node_modules/three/LICENSE');
   const content=page.replace('a two-fighter martial arts duel','a five-fighter martial arts duel')

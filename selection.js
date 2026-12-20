@@ -76,7 +76,7 @@ function technique(ctx,p,t,f,path){
   if(p.id===2&&(skill||key==='heavy')){
     const count=ult?9:skill?6:3;
     for(let i=0;i<count;i++){
-      const x=79+(reach-90)*(i+1)/count,h=75+(i+1)*85/count+sin(i*13+t*.2)*14;
+      const x=79+(reach-90)*(i+1)/count,h=75+(i+1)*85/count+Math.sin(i*13+t*.2)*14;
       path([[x-25,143],[x+12,-h*.45],[x+20,139]],'#3183daba',f.glow,2);
       path([[x-7,128],[x+12,-h*.45],[x+16,54]],'#b5fbff');
     }
@@ -86,7 +86,7 @@ function technique(ctx,p,t,f,path){
     ctx.arc(0,0,1,-1.64,.64);ctx.arc(0,0,.94,.64,-1.64,true);
     ctx.fillStyle=f.glow;ctx.fill();ctx.restore();
     if(skill)for(let i=0;i<16;i++){
-      ctx.beginPath();ctx.ellipse((i*37+t*5)%reach,sin(11*i+t*.15)*95,7,3,i+t*.1,0,Math.PI*2);
+      ctx.beginPath();ctx.ellipse((i*37+t*5)%reach,Math.sin(11*i+t*.15)*95,7,3,i+t*.1,0,Math.PI*2);
       ctx.fillStyle=i%2?f.glow:f.color;ctx.fill();
     }
   }else{

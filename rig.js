@@ -41,6 +41,7 @@ function fighter(gltf,id){
   const height=head.getWorldPosition(new T.Vector3()).y+.152;
   const heightPx=[278,296,304,286,273][id];
   const footY=bone('Foot','L').getWorldPosition(new T.Vector3()).y;
+  const hair=Object.keys(bones).filter(n=>/^J_Sec_Hair\d+_01$/.test(n)).map(n=>bones[n]);
   const arms=['L','R'].map(side=>({
     front:side==='L',s:side==='L'?1:-1,
     arm:bone('UpperArm',side),elbow:bone('LowerArm',side),hand:bone('Hand',side),
@@ -48,6 +49,16 @@ function fighter(gltf,id){
   }));
   for(const [name,b] of Object.entries(bones)){
     if(/(Index|Middle|Ring|Little)\d$/.test(name))b.rotateZ((name.includes('_L_')?-1:1)*(id===2?.25:1.1));
+  }
+  // Wrap the thumb across the curled index finger instead of leaving it in T-pose.
+  for(const {s,front} of arms){
+    const side=front?'L':'R';
+    const thumb=bone('Thumb1',side);
+    if(thumb && id!==2){
+      thumb.rotation.set(.25,-s*.43,-s*.53,'YZX');
+      bone('Thumb2',side).rotation.set(0,s*1.11,0);
+      bone('Thumb3',side).rotation.set(0,s*.59,0);
+    }
   }
   const weapon=(id===0||id===3)?blade(id===3):null;
   if(weapon)group.add(weapon);
@@ -78,14 +89,18 @@ function fighter(gltf,id){
       -.22+twist*(strike*.58-load*.47),ko?.38:0);
     rotate(chest,0,-.10+step*.12);
     rotate(head,.026-breath*.014+.15*guard-hurt*.23,portrait?-.15:.48-twist*(strike*.75-load*.6));
+    for(const strand of hair){
+      rotate(strand,.027*breath+.085*(run+hurt)-.048*strike,.018*step);
+    }
     let ground=Infinity;
     for(const {s,front,arm,elbow,hand,thigh,shin,foot} of arms){
       const attacking=front===jab&&!kick;
-      const lead=front?1:0;
+
       const jizo=id===2;
       let pitch=front?.71:.29,bend=front?1.43:1.96;
       let spread=front?.21:.35,yaw=front?.06:.73;
       if(id===0&&!front){pitch=.22;bend=1.10;spread=.47;}
+      if(id===1){pitch+=front?.13:.22;bend+=.04;}
       if(id===2){pitch=front?.93:.23;bend=front?.72:1.13;}
       if(id===3){pitch=front?.76:-.43;bend=front?.9:.58;}
       if(id===4){pitch+=.12;bend-=.18;}
@@ -108,11 +123,11 @@ function fighter(gltf,id){
       arm.rotation.set(-pitch,yaw,-s*(PI/2-spread),'YXZ');
       elbow.rotation.set(0,-s*bend,0);
       hand.rotation.set(0,0,0);
-      let lift=(jizo?.10:.29)*s+step*s*(jizo?.16:.42);
+      let lift=(jizo?.09:.26)*s+step*s*(jizo?.16:.42);
       let knee=(jizo?.08:.35)+.1*guard+low+max(0,-cos(p.stride)*s)*Math.abs(p.walk)*.45;
       if(air){lift+=front?.62:.23;knee+=front?.72:1.04;}
       if(run){lift+=s*.34;knee+=front?.41:.12;}
-      lift+=knee*.51+(jizo?.03:.15)*s*strike;
+      lift+=knee*.55+(jizo?.03:.15)*s*strike;
       if(kick&&!front){
         lift=mix(lift,1.36,load);knee=mix(knee,1.75,load);
         lift=mix(lift,special?2.38:2.03,strike);knee=mix(knee,.10,strike);
@@ -127,7 +142,7 @@ function fighter(gltf,id){
     // Raise/lower the hips to keep the lowest foot on the plane as the knees flex.
     body.position.y=footY-ground;
     if(weapon){
-      weapon.position.copy(arms[1].hand.getWorldPosition(tmp));
+      weapon.position.copy(arms[1].hand.localToWorld(tmp.set(-.073,-.025,.006)));
       weapon.quaternion.setFromAxisAngle(new T.Vector3(0,0,1),
         id===3?-.8+.9*strike:.62+1.54*load-.84*strike+guard*.67);
       weapon.rotateY(.08);
