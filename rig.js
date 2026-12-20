@@ -1,29 +1,12 @@
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {makeWeapon} from './weapons.mjs';
 import {fitStrike} from './contact.mjs';
 import {miroMotion} from './motion.mjs';
 
 const {sin,cos,PI,min,max}=Math;
 const mix=(a,b,t)=>a+(b-a)*t;
 const ease=t=>{t=min(1,max(0,t));return t*t*(3-2*t);};
-const axis=new T.Vector3(1,0,0);
-function blade(short){
-  const weapon=new T.Group();
-  function part(w,h,d,x,color){
-    const mesh=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshStandardMaterial({color,metalness:.22,roughness:.4}));
-    mesh.position.x=x;weapon.add(mesh);return mesh;
-  }
-  const length=short?.24:.76;
-  part(.22,.032,.032,0,0x382336);
-  part(.033,.145,.07,.11,0xeeb348);
-  part(.038,.045,.045,-.107,0xefab36);
-  const steel=part(length,.047,.016,.125+length/2,0xdaedff);
-  const pos=steel.geometry.attributes.position;
-  for(let i=0;i<pos.count;i++)if(pos.getX(i)>0)pos.setY(i,pos.getY(i)*.08+.023);
-  steel.geometry.computeVertexNormals();
-  part(length*.7,.008,.019,.125+length*.35,short?0x916aef:0xe5374d);
-  return weapon;
-}
 function fighter(gltf,id,clip){
   const body=gltf.scene,group=new T.Group(),bones={};
   group.add(body);
@@ -62,7 +45,7 @@ function fighter(gltf,id,clip){
       bone('Thumb3',side).rotation.set(0,s*.59,0);
     }
   }
-  const weapon=(id===0||id===3)?blade(id===3):null;
+  const weapon=(id===0||id===3)?makeWeapon(id===3):null;
   if(weapon)group.add(weapon);
   const tmp=new T.Vector3(), tip=new T.Vector3();
   const rest=new Map();
@@ -172,10 +155,11 @@ function fighter(gltf,id,clip){
       const jizo=id===2;
       let pitch=front?.71:.29,bend=front?1.43:1.96;
       let spread=front?.21:.35,yaw=front?.06:.73;
-      if(id===0&&!front){pitch=.22;bend=1.10;spread=.47;}
+      if(id===0&&!front){pitch=portrait?.69:.22;bend=1.10;spread=.47;}
+      if(id===0&&portrait&&front){pitch=.24;bend=1.17;}
       if(id===1){pitch+=front?.13:.22;bend+=.04;}
       if(id===2){pitch=front?.93:.23;bend=front?.72:1.13;}
-      if(id===3){pitch=front?.76:-.43;bend=front?.9:.58;}
+      if(id===3){pitch=front?1.04:.73;bend=front?1.53:1.39;}
       if(id===4){pitch+=.12;bend-=.18;}
       pitch+=.02*breath-.16*s*step;
       pitch=mix(pitch,.82,guard);bend=mix(bend,1.85,guard);spread=mix(spread,.14,guard);
@@ -316,8 +300,8 @@ function fighter(gltf,id,clip){
       const stance=skill?(id===3?-.8+1.09*strike:.62-1.11*load-.48*strike):
         id===3?-.8+(ultimate?1.45:.9)*strike:
         .62+1.54*load-(ultimate?1.14:.84)*strike+guard*.67;
-      weapon.quaternion.setFromAxisAngle(new T.Vector3(0,0,1),mix(stance,id===3?-1.46:1.47,close));
-      weapon.rotateY(.08);
+      const angle=portrait?(id===3?1.03:.84):mix(stance,id===3?-.98:1.47,close);
+      weapon.rotation.set((id===3?-.12:.08)+.23*(strike-load),portrait&&id===0?.94:.075,angle,'ZYX');
     }
     // The captured uppercut uses the left hand. The procedural fallback uses the right.
     const lead=rising&&clip?.uppercut?true:jab;
@@ -339,7 +323,7 @@ function fighter(gltf,id,clip){
       }
     }
     end.getWorldPosition(tip);
-    if(weapon)tip.addScaledVector(tmp.copy(axis).applyQuaternion(weapon.quaternion),id===0?.78:.26);
+    if(weapon)weapon.localToWorld(tip.copy(weapon.userData.tip));
   }
   return {group,draw(p,x,y,size,t,ko,won,portrait=false,rival){
     // Evaluate bones in meter space, then mirror the whole pose toward the rival.

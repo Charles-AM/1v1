@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Bone,Quaternion,Vector3} from 'three';
 import {fitStrike} from './contact.mjs';
+import {makeWeapon} from './weapons.mjs';
 import {miroMotion,jabSample,strikeSample} from './motion.mjs';
 import duel from './combat.js';
 import install from './roster.js';
@@ -403,4 +404,19 @@ test('Rising Heel catches a jumping rival near the apex',()=>{
   g.phase='fight';q.x=p.x+164;
   for(let t=0;t<16;t++)duel.step(g,t?{}:{press:'skill'},t?{}:{press:'jump'});
   assert(q.y>126);assert.equal(q.hp,883);assert.equal(q.vy,10);
+});
+test('sword and knife have clean bevels and trail anchors at their tips',()=>{
+  for(const short of [false,true]){
+    const weapon=makeWeapon(short),blade=weapon.children[0].geometry;
+    const {position,normal}=blade.attributes;
+    const tip=weapon.userData.tip,vertex=new Vector3();
+    let foundTip=false;
+    for(let i=0;i<position.count;i++){
+      vertex.fromBufferAttribute(position,i);
+      assert(vertex.x<=tip.x+1e-6);
+      if(vertex.distanceTo(tip)<1e-6)foundTip=true;
+      assert(Math.abs(vertex.fromBufferAttribute(normal,i).length()-1)<1e-6);
+    }
+    assert(foundTip);
+  }
 });
