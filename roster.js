@@ -11,6 +11,17 @@ function installRoster(duel){
   const m=duel.move;
   duel.fighters.splice(0,2,...profiles.map(([name,style,skill,ultimate,color,glow,speed])=>
     ({name,style,skill,ultimate,color,glow,speed})));
+  // Keep the variants separate from the four base buttons and from classic Ren.
+  duel.fighters[1].karate={
+    cross:m(7,4,18,151,72,20,4,27),
+    uppercut:m(10,4,23,141,116,28,6,36),
+    roundhouse:m(13,5,23,179,132,24,23,33),
+    sweep:m(14,5,24,165,87,31,5,23),
+    flying:m(7,9,16,176,102,20,12,85),
+    lunge:m(10,5,22,150,89,17,10,126),
+    intercept:m(8,0,20,0,0,0,0,0),
+    riposte:m(6,4,20,155,157,28,19,49)
+  };
   duel.moves.splice(1,1,
     {light:m(7,4,15,149,55,15,4,19),heavy:m(16,6,21,166,150,25,14,46),
      skill:m(13,7,21,165,127,24,13,188,30),ult:m(22,10,31,190,310,36,18,180,100)},

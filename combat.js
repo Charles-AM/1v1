@@ -43,8 +43,21 @@ const Duel = (() => {
     g.events.push({type,side:p.side,x:p.x,y:p.y,...extra});
   }
   function notice(p,text,n=40){p.notice=text;p.noticeTime=n;}
-  function begin(g,p,key){
-    const m=moves[p.id][key];
+  function begin(g,p,key,input={},forced){
+    const style=fighters[p.id].karate;
+    let form=forced;
+    if(style&&!form){
+      if(key==='light'){
+        if(p.chain===2)form='uppercut';
+        else if(p.chain===1)form='cross';
+        else if(!p.y&&input.guard)form='intercept';
+        else if(!p.y&&p.lungeUntil>=g.tick)form='lunge';
+        else form='jab';
+      }else if(key==='heavy'){
+        form=p.y?'flying':p.chain===2?'roundhouse':input.duck?'sweep':'front';
+      }
+    }
+    const m=style?.[form]||moves[p.id][key];
     if(p.meter<m.cost){
       notice(p,'NEED '+m.cost+' FOCUS');
       return;
@@ -53,7 +66,8 @@ const Duel = (() => {
     p.repeat=p.lastMove===key && g.tick-p.lastAttack<115 ? p.repeat+1 : 1;
     p.lastAttack=g.tick;
     p.lastMove=key;
-    p.attack={key,m,t:0,used:false,follow:p.chain};
+    p.attack={key,m,t:0,used:false,follow:p.chain,form};
+    p.lungeUntil=p.lastForward=-Infinity;
     p.chain=0;
     p.guarding=false;
     p.parry=0;
@@ -62,6 +76,17 @@ const Duel = (() => {
       notice(p,fighters[p.id][key==='skill'?'skill':'ultimate'].toUpperCase(),m.total);
       event(g,'charge',p,{key});
     }
+  }
+  function queue(p,key,life){
+    const a=p.attack;
+    if((a?.form==='jab'||a?.form==='cross')&&(key==='light'||key==='heavy')){
+      // Save a fast third tap while waiting for the jab to connect.
+      if(a.form==='jab'&&p.buffer?.key==='light'){
+        a.finish=key;return;
+      }
+      life=Math.max(life,a.m.wind+6);
+    }
+    p.buffer={key,life};
   }
   function control(g,p,q,input){
     const dir=(input.right?1:0)-(input.left?1:0);
@@ -73,7 +98,7 @@ const Duel = (() => {
     p.trail=Math.max(p.hp,p.trail-3.8);
     p.meter=Math.min(100,p.meter+.055);
     if(!p.guardDelay&&!p.guarding)p.guard=Math.min(100,p.guard+.7);
-    if(input.press) p.buffer={key:input.press,life:8};
+    if(input.press)queue(p,input.press,8);
     else if(p.buffer && --p.buffer.life<=0)p.buffer=null;
     p.x+=p.vx; p.vx*=.80;
     if(p.y>0||p.vy>0){
@@ -81,13 +106,23 @@ const Duel = (() => {
       if(p.y<=0){p.y=0;p.vy=0;event(g,'land',p);}
     }
     if(p.stun>0){p.stun--;p.guarding=false;return;}
+    const karate=fighters[p.id].karate;
+    if(karate){
+      if(dir===p.face&&dir!==p.prevDir&&!p.attack&&!p.dash&&!p.y){
+        if(g.tick-p.lastForward<=15)p.lungeUntil=g.tick+12;
+        p.lastForward=g.tick;
+      }
+      p.prevDir=dir;
+    }
+    let finish;
     if(p.attack){
       const a=p.attack;
       if(a.t>=a.m.total) p.attack=null;
-      else if(a.used && a.key==='light' && a.t>=a.m.wind+5 && !a.blocked && p.buffer &&
+      else if(a.used && a.key==='light' && (!karate||a.form==='jab'||a.form==='cross') &&
+        a.t>=a.m.wind+5 && !a.blocked && p.buffer &&
         ['light','heavy','skill','ult'].includes(p.buffer.key) && a.follow<2 &&
         p.meter>=moves[p.id][p.buffer.key].cost){
-        p.chain=a.follow+1; p.attack=null;
+        p.chain=a.follow+1;finish=a.finish;p.attack=null;
       }
     }
     if(!p.attack&&!p.dash){
@@ -99,7 +134,8 @@ const Duel = (() => {
       }else if(key==='jump'&&!p.y){
         p.vy=17.5;p.y=1;p.buffer=null;p.guarding=false;
       }else if(moves[p.id][key]){
-        begin(g,p,key);p.buffer=null;
+        begin(g,p,key,input);p.buffer=null;
+        if(finish&&p.attack?.form==='cross')queue(p,finish,13);
       }
     }
     // Lower into a dodge over four ticks. Committing to an action ends it.
@@ -113,7 +149,7 @@ const Duel = (() => {
       const {key,m,t}=p.attack;
       const start=Math.floor(m.wind*.56);
       if(t>=start && t<m.wind+m.active) p.x+=p.face*m.drive/(m.wind+m.active-start);
-      if(t===m.wind) event(g,'swing',p,{key});
+      if(t===m.wind&&m.active) event(g,'swing',p,{key});
       return;
     }
     if(input.guard&&!p.y){
@@ -134,6 +170,8 @@ const Duel = (() => {
     if(q.dash>=6 && q.dash<=10)return false;
     if(q.duck>=.75 && a.key==='light')return false;
     const height=q.y-p.y;
+    if(a.form==='sweep')return q.y<38;
+    if(a.form==='flying')return height>=-183&&height<=105;
     return height<=(a.key==='ult'?220:a.key==='heavy'?161:126) && height>=-147;
   }
   function stagger(p,frames){
@@ -143,7 +181,14 @@ const Duel = (() => {
   function resolve(g,p,q,a){
     const {key,m}=a;
     a.used=true;
-    const impact={key,x:q.x-p.face*35,y:q.y+145};
+    const impact={key,x:q.x-p.face*35,y:q.y+(a.form==='sweep'?34:a.form==='uppercut'?208:145)};
+    if(q.attack?.form==='intercept'&&q.attack.t<q.attack.m.wind&&
+       (key==='light'||key==='heavy')&&Math.abs(q.x-p.x)<=170){
+      stagger(p,23);
+      q.face=p.x>=q.x?1:-1;
+      begin(g,q,'light',{},'riposte');
+      g.freeze=6;notice(q,'ITTO-KAMI COUNTER');event(g,'parry',q,impact);return;
+    }
     if(q.guarding&&q.parry>0){
       stagger(p,29);p.vx=-p.face*5;q.parry=0;q.meter=Math.min(100,q.meter+25);
       g.freeze=8;notice(q,'PERFECT PARRY');event(g,'parry',q,impact);return;
@@ -162,7 +207,11 @@ const Duel = (() => {
     const scaling=key==='light' && p.repeat>3 ? .65 : 1;
     const damage=Math.round(m.damage*scaling*(counter?1.2:1)*Math.max(.65,1-.08*p.combo));
     q.hp=Math.max(0,q.hp-damage);
-    q.vx=p.face*(key==="light" && a.follow===2 ? 15 : m.push);
+    q.vx=p.face*(key==="light" && a.follow===2 && !a.form ? 15 : m.push);
+    if(a.form==='uppercut'){
+      q.vy=12;q.y=Math.max(1,q.y);notice(p,'RISING FIST');
+    }else if(a.form==='roundhouse')notice(p,'ROUNDHOUSE');
+    else if(a.form==='sweep')notice(p,'LEG SWEEP');
     q.meter=Math.min(100,q.meter+damage*.12);p.meter=Math.min(100,p.meter+(m.cost?0:damage*.21));
     if(p.id===4 && (key==='skill'||key==='ult')){
       q.vy=key==='ult'?15:10;
@@ -174,6 +223,7 @@ const Duel = (() => {
     else if(counter)notice(p,'COUNTER');
     p.combo++;p.comboTime=m.stun+9;
     stagger(q,blocked?44:m.stun);
+    q.reaction=a.form;
     g.freeze=key==='ult'?12:key==='light'?4:7;
     event(g,'hit',p,{...impact,damage});
   }
@@ -238,7 +288,7 @@ const Duel = (() => {
     g.events=[];
     if(g.phase==='over')return;
     if(g.freeze){
-      for(const [i,input] of [left,right].entries())if(input.press)g.p[i].buffer={key:input.press,life:10};
+      for(const [i,input] of [left,right].entries())if(input.press)queue(g.p[i],input.press,10);
       g.freeze--;return;
     }
     g.tick++;

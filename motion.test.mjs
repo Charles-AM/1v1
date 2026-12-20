@@ -48,3 +48,63 @@ test('guard loops cleanly, repeated ticks are stable, and a kick releases the ca
   motion.reset();assert.equal(motion.apply(p,405),0);
   assert.equal(bones.arm.quaternion.w,1);
 });
+
+function spar(distance=140,reverse=false){
+  const match=duel.create('local',1);
+  match.phase='fight';
+  const [p,q]=match.p;
+  p.x=640;p.face=reverse?-1:1;q.x=p.x+p.face*distance;
+  return match;
+}
+for(const end of ['light','heavy']){
+  test('Miro confirms both hits before '+(end==='light'?'launching':'knocking away')+' in either direction',()=>{
+    for(const reverse of [true,false])for(const distance of [117,157]){
+      const g=spar(distance,reverse),[p,q]=g.p,hits=[];
+      for(let i=0;i<61;i++){
+        duel.step(g,i===0||i===6?{press:'light'}:i===10?{press:end}:{});
+        if(g.events.some(e=>e.type==='hit'))hits.push(p.attack.form);
+      }
+      assert.deepEqual(hits,['jab','cross',end==='light'?'uppercut':'roundhouse']);
+      assert.equal(p.combo,3);
+      if(end==='light')assert(q.y>40);
+      else assert((q.x-p.x)*p.face>200);
+    }
+  });
+}
+test('a blocked opening or a whiff never starts a finisher',()=>{
+  for(const distance of [130,390]){
+    const g=spar(distance);
+    for(let i=0;i<80;i++){
+      duel.step(g,i<3?{press:'light'}:{},{guard:true});
+      assert(!g.p[0].attack||g.p[0].attack.form==='jab');
+    }
+    assert.equal(g.p[1].hp,1000);
+  }
+});
+test('sweep misses a jump, flying kick moves forward, double tap lunges toward the rival',()=>{
+  for(const reverse of [false,true]){
+    const g=spar(135,reverse);
+    duel.step(g,{duck:true,press:'heavy'},{press:'jump'});
+    assert.equal(g.p[0].attack.form,'sweep');
+    for(let i=0;i<25;i++)duel.step(g);
+    assert.equal(g.p[1].hp,1000);
+    const h=spar(200,reverse);
+    duel.step(h,{press:'jump'});duel.step(h,{press:'heavy'});
+    assert.equal(h.p[0].attack.form,'flying');
+    for(let i=0;i<20;i++)duel.step(h);
+    assert(h.p[1].hp<1000);
+    const k=spar(235,reverse),dir=reverse?{left:true}:{right:true};
+    duel.step(k,dir);duel.step(k);duel.step(k,{...dir,press:'light'});
+    assert.equal(k.p[0].attack.form,'lunge');
+    for(let i=0;i<20;i++)duel.step(k);
+    assert(k.p[1].hp<1000);
+  }
+});
+test('Itto-Kami intercept punishes a timed strike and leaves a whiff vulnerable',()=>{
+  for(const timed of [true,false]){
+    const g=spar(139);
+    for(let i=0;i<35;i++)duel.step(g,i===(timed?5:0)?{guard:true,press:'light'}:{},i===0?{press:'light'}:{});
+    assert.equal(g.p[0].hp===1000,timed);
+    assert.equal(g.p[1].hp<1000,timed);
+  }
+});
