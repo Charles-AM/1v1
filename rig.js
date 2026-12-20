@@ -85,7 +85,7 @@ function fighter(gltf,id,clip){
     const release=a?ease((a.t-a.m.wind*.6)/(a.m.wind*.4)):0;
     const recover=a?ease((a.t-a.m.wind-a.m.active)/(a.m.recovery*.88)):0;
     const strike=release*(1-recover),load=wind*(1-release);
-    const kick=(id===4&&(heavy||special||a?.follow===1))||(id===1&&heavy);
+    const kick=!!a?.kickGap;
     // Chamber, extend and re-chamber before lowering the foot. Keep the thigh
     // tracking the opponent in the arena plane as the hip turns.
     const chamber=kick?wind*(1-ease((recover-.36)/.64)):0;
@@ -158,9 +158,11 @@ function fighter(gltf,id,clip){
       let legYaw=front?.09:-.19,spreadLeg=s*(jizo?.04:.15);
       if(kick){
         if(front){
-          lift=mix(lift,.25,chamber);
-          knee=mix(knee,.34,chamber);
-          legYaw+=.35*extension;
+          // Pick up the support foot during the setup step and plant it before extension.
+          const plant=air||!a.step?0:sin(PI*min(1,a.t/(a.m.wind*.62)))*a.step/26;
+          lift=mix(lift,.25,chamber)+.34*plant;
+          knee=mix(knee,.34,chamber)+.65*plant;
+          legYaw+=.35*chamber;
         }else{
           legYaw=mix(legYaw,PI/2-body.rotation.y-hipTurn+.14,chamber);
           spreadLeg*=1-chamber;
@@ -199,6 +201,14 @@ function fighter(gltf,id,clip){
     }
     // Raise/lower the hips to keep the lowest foot on the plane as the knees flex.
     body.position.y=footY-ground;
+    if(kick&&rival&&rival.distance>0){
+      // Shift the hips over the support leg as the knee comes up. Hold the
+      // stance through impact, then return after the kicking foot retracts.
+      const set=ease(a.t/(a.m.wind*.68));
+      const reset=ease((a.t-a.m.wind-a.m.active-a.m.recovery*.24)/(a.m.recovery*.68));
+      const room=a.kickGap+((a.blocked??rival.guarding)?20:0)-rival.distance;
+      body.position.x=-min(75,max(0,room))*set*(1-reset)*height/heightPx;
+    }
     if(weapon){
       weapon.position.copy(arms[1].hand.localToWorld(tmp.set(-.073,-.025,.006)));
       // Raise a resting blade into a vertical guard when fighters crowd each other.

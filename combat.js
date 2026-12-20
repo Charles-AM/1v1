@@ -31,7 +31,7 @@ const Duel = (() => {
   function reset(g){
     g.p=[player(g.hero,0),player(g.opponent,1)];
     if(g.mode==='practice'&&fighters[g.hero].training){
-      g.p[0].x=571;g.p[1].x=709;
+      g.p[0].x=563;g.p[1].x=717;
     }
     g.phase=g.mode==='practice'?'fight':'intro';
     g.delay=g.phase==='intro'?102:0;
@@ -70,6 +70,16 @@ const Duel = (() => {
     p.lastAttack=g.tick;
     p.lastMove=key;
     p.attack={key,m,t:0,used:false,follow:p.chain,form};
+    // Select the kick stance once. The setup step never follows a retreating
+    // target, increases the damage range, or pushes the defender away.
+    const kickGap=fighters[p.id].kickGaps?.[form||key]||
+      (key==='light'&&p.chain===1?fighters[p.id].kickGaps?.follow:0);
+    if(kickGap){
+      const distance=(g.p[1-p.side].x-p.x)*p.face;
+      const spacing=Math.min(m.reach-2,kickGap);
+      const step=p.y?0:clamp(spacing-distance,0,26);
+      Object.assign(p.attack,{kickGap,spacing,step});
+    }
     p.lungeUntil=p.lastForward=-Infinity;
     p.chain=0;
     p.guarding=false;
@@ -154,12 +164,18 @@ const Duel = (() => {
     if(p.attack){
       const {key,m,t}=p.attack;
       const start=Math.floor(m.wind*.56);
+      const {step,spacing}=p.attack;
+      if(step&&t<start){
+        // Ease the supporting foot back during the chamber, before extension.
+        const ease=x=>x*x*(3-2*x);
+        const shift=step*(ease((t+1)/start)-ease(t/start));
+        p.x-=p.face*clamp(spacing-(q.x-p.x)*p.face,0,shift);
+      }
       // Close the gap without pushing the other fighter through the arena.
       // Only the hit response can move a stationary defender.
       if(!p.attack.used && t>=start && t<m.wind+m.active){
         const above=Math.abs(p.y-q.y)>115&&p.attack.form!=='flying';
-        const kick=key==='heavy'&&(karate||p.id===4);
-        const space=kick&&p.attack.form!=='sweep'?Math.min(155,m.reach):bodyGap;
+        const space=spacing||bodyGap(p);
         const room=above?m.drive:(q.x-p.x)*p.face-space;
         const drive=m.drive/(m.wind+m.active-start);
         p.x+=p.face*clamp(room,0,drive);
@@ -296,7 +312,7 @@ const Duel = (() => {
     else if(rand()<.64)b.input={guard:true};
     return b.input;
   }
-  const bodyGap=117;
+  const bodyGap=p=>fighters[p.id].stanceGap??117;
   function separate(a,b){
     const limit=93;
     const keep=p=>{p.x=clamp(p.x,limit,1280-limit);};
@@ -305,8 +321,9 @@ const Duel = (() => {
     const flying=[a,b].some(p=>p.attack?.form==='flying'&&p.attack.t<p.attack.m.wind+p.attack.m.active);
     if(Math.abs(a.y-b.y)>(flying?183:115))return;
     const [l,r]=a.x<=b.x?[a,b]:[b,a];
-    if(r.x-l.x<bodyGap){
-      const half=bodyGap/2;
+    const gap=bodyGap(l);
+    if(r.x-l.x<gap){
+      const half=gap/2;
       const middle=clamp((r.x+l.x)/2,limit+half,1280-limit-half);
       l.x=middle-half;r.x=middle+half;
     }

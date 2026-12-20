@@ -214,3 +214,54 @@ test('contact bends limbs without stretching bones or twisting the hand or foot'
     assert(tip.getWorldQuaternion(new Quaternion()).angleTo(orientation)<1e-6);
   }
 });
+
+test('close kicks create room during windup without displacing the target or extending reach',()=>{
+  for(const [id,key,form] of [[1,'heavy','front'],[1,'heavy','sweep'],[1,'heavy','roundhouse'],
+    [4,'heavy'],[4,'skill'],[4,'ult'],[4,'light','follow']]){
+    for(const dir of [1,-1]){
+      const g=duel.create('local',id),[p,q]=g.p;
+      g.phase='fight';
+      p.x=640;p.face=dir;q.x=640+135*dir;
+      p.meter=100;p.chain=form==='roundhouse'?2:form==='follow'?1:0;
+      const target=q.x;
+      let previous=135;
+      for(let i=0;i<80;i++){
+        duel.step(g,i===0?{press:key,duck:form==='sweep'}:{});
+        const gap=(q.x-p.x)*dir;
+        assert.equal(q.x,target);
+        assert(gap>=previous-1e-6&&gap-previous<11);
+        previous=gap;
+        if(p.attack?.used)break;
+      }
+      const a=p.attack;
+      assert(a?.used);
+      assert(a.contactDistance>=157&&a.contactDistance<=a.m.reach);
+      assert(a.kickGap>=167&&a.kickGap<=192);
+      assert.equal(a.contactDistance,previous);
+    }
+  }
+});
+
+test('training leaves room between fighters while all five opening lights still reach',()=>{
+  for(const id of duel.fighters.keys()){
+    const g=duel.create('practice',id),[p,q]=g.p;
+    assert(q.x-p.x>=150);
+    duel.step(g,{press:'light'});
+    for(let i=0;i<16&&!p.attack.used;i++)duel.step(g);
+    assert(p.attack.used);
+    assert(!p.attack.kickGap);
+  }
+});
+
+test('the kick setup respects the back wall and a retreating opponent can escape',()=>{
+  for(const dir of [1,-1]){
+    const g=spar(135,dir<0),[p,q]=g.p;
+    p.x=dir===1?93:1187;q.x=p.x+135*dir;
+    const wall=p.x;
+    for(let i=0;i<32;i++){
+      duel.step(g,i?{}:{press:'heavy'},dir===1?{right:true}:{left:true});
+      assert((p.x-wall)*dir>=0);
+    }
+    assert.equal(q.hp,1000);
+  }
+});

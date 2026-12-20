@@ -10,8 +10,12 @@ function installRoster(duel){
   ];
   const m=duel.move;
   duel.fighters.splice(0,2,...profiles.map(([name,style,skill,ultimate,color,glow,speed])=>
-    ({name,style,skill,ultimate,color,glow,speed,training:true})));
+    ({name,style,skill,ultimate,color,glow,speed,training:true,stanceGap:135})));
   // Keep the variants separate from the four base buttons and from classic Ren.
+  // Center separation for an extended leg, including the foot and the
+  // opponent's near surface. Distances are in unzoomed arena pixels.
+  duel.fighters[1].kickGaps={front:184,roundhouse:187,sweep:192,flying:184};
+  duel.fighters[4].kickGaps={heavy:178,skill:167,ult:167,follow:178};
   duel.fighters[1].karate={
     cross:m(7,4,18,151,72,20,4,27),
     uppercut:m(10,4,23,141,116,28,6,36),
