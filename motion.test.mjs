@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {Quaternion} from 'three';
+import {Bone,Quaternion,Vector3} from 'three';
+import {fitStrike} from './contact.mjs';
 import {miroMotion,jabSample,strikeSample} from './motion.mjs';
 import duel from './combat.js';
 import install from './roster.js';
@@ -134,4 +135,82 @@ test('Miro starts close enough to counter the training dummy on its first attack
   }
   assert(countered);
   assert.equal(g.p[0].hp,1000);
+});
+
+for(const key of ['skill','ult']){
+  test('Miro buffers '+key+' after jab and cross in either direction',()=>{
+    for(const reverse of [false,true]){
+      const g=spar(138,reverse),[p,q]=g.p;
+      p.meter=100;
+      const hits=[];
+      for(let i=0;i<100;i++){
+        duel.step(g,[0,6,10].includes(i)?{press:i===10?key:'light'}:{});
+        if(g.events.some(e=>e.type==='charge'))assert.equal(p.meter,100-duel.moves[1][key].cost);
+        if(g.events.some(e=>e.type==='hit')){
+          hits.push(p.attack.form||p.attack.key);
+          if(hits.length===3){
+            assert.equal(q.vy,key==='ult'?16:0);
+            assert.equal(p.combo,3);
+          }
+        }
+      }
+      assert.deepEqual(hits,['jab','cross',key]);
+    }
+  });
+}
+test('attacks stop driving on contact, including blocked strikes and corners',()=>{
+  for(const reverse of [false,true])for(const guard of [false,true]){
+    for(const key of ['light','heavy','skill','ult']){
+      const g=spar(138,reverse),[p,q]=g.p;
+      q.x=reverse?93:1187;
+      p.x=q.x-p.face*138;
+      p.meter=100;
+      const target=q.x;
+      let contact;
+      for(let t=0;t<100;t++){
+        duel.step(g,t===0?{press:key}:{},{guard});
+        assert((q.x-p.x)*p.face>=117);
+        if(!contact)assert.equal(q.x,target);
+        if(p.attack?.used){
+          contact??=p.x;
+          assert.equal(p.x,contact);
+          assert.equal(p.attack.blocked,guard);
+          assert(p.attack.contactDistance>=117);
+        }
+      }
+      assert.notEqual(contact,undefined);
+    }
+  }
+});
+test('the training dummy stays planted during every close-range windup',()=>{
+  for(const id of duel.fighters.keys()){
+    for(const key of ['light','heavy','skill','ult']){
+      const g=duel.create('practice',id),[p,q]=g.p;
+      const start=q.x;
+      for(let t=0;t<90;t++){
+        duel.step(g,t===0?{press:key}:{});
+        assert.equal(q.x,start);
+        if(p.attack?.used)break;
+      }
+      assert(p.attack?.used);
+    }
+  }
+});
+
+test('contact bends limbs without stretching bones or twisting the hand or foot',()=>{
+  for(const leg of [true,false])for(const sign of [-1,1]){
+    const root=new Bone(),top=new Bone(),mid=new Bone(),tip=new Bone();
+    root.add(top);top.add(mid);mid.add(tip);
+    root.rotation.y=.19*sign;
+    mid.position.set(.4,.04,.01);tip.position.set(.36,-.02,0);
+    const point=b=>b.getWorldPosition(new Vector3());
+    const before=point(tip),orientation=tip.getWorldQuaternion(new Quaternion());
+    fitStrike(top,mid,tip,.9,leg,1);
+    assert(point(tip).distanceTo(before)<1e-6);
+    fitStrike(top,mid,tip,.49,leg,1);
+    assert(point(tip).distanceTo(before.clone().setX(.49))<1e-6);
+    assert(Math.abs(point(top).distanceTo(point(mid))-mid.position.length())<1e-6);
+    assert(Math.abs(point(mid).distanceTo(point(tip))-tip.position.length())<1e-6);
+    assert(tip.getWorldQuaternion(new Quaternion()).angleTo(orientation)<1e-6);
+  }
 });

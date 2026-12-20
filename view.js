@@ -165,7 +165,11 @@ function createView(canvas,layer,images){
         shadow.addColorStop(0,'#100c24b8');shadow.addColorStop(1,'#120d2700');
         ctx.fillStyle=shadow;ctx.fillRect(-160,-160,320,320);ctx.restore();
         if(ui.rig){
-          hands.push(ui.rig.fight(p,x,y,zoom*(touch?.88:1),g.tick,ko,g.winner===p.side));
+          const q=g.p[1-p.side],scale=zoom*(touch?.88:1);
+          const gap=(q.x-p.x)*p.face;
+          const rival={distance:Math.min(gap,p.attack?.contactDistance??Infinity)*zoom/scale,elevation:(q.y-p.y)*.89/scale,
+            height:([278,296,304,286,273][q.id]||285)-q.duck*74,guarding:q.guarding};
+          hands.push(ui.rig.fight(p,x,y,scale,g.tick,ko,g.winner===p.side,false,rival));
           continue;
         }
         mesh.view(x,y,size,p.face,(x-640)*.00013*p.face+.04*sin(g.tick*.032),p.hit>6);
@@ -209,7 +213,7 @@ function createView(canvas,layer,images){
           if(active){
             ctx.save();ctx.translate(x,y);ctx.scale(p.face*zoom,zoom);ctx.shadowColor=f.color;ctx.shadowBlur=13;
             if(ui.rig){
-              technique(ctx,p,g.tick,f,path);
+              technique(ctx,p,g.tick,f,path,(hx-x)*p.face/zoom,(hy-y)/zoom);
             }else if(p.id===1&&a.key==='skill'){
               const pts=Array.from({length:18},(_,j)=>[105+15*j,-153+sin(j*17+g.tick)*15]);
               path(pts,null,f.color,17);path(pts,null,white,4);
@@ -233,7 +237,15 @@ function createView(canvas,layer,images){
         }
       }
       for(const s of ui.sparks){
-        const x=sx(s.x),y=ground-s.y;
+        const source=g.p[s.source],move=source?.attack;
+        // Anchor a burst once to the rendered limb, including zoom and jump height.
+        if(ui.rig&&!s.anchored&&move?.used&&[1,4].includes(source.id)){
+          const [hx,hy]=hands[s.source];
+          s.x=mid+(hx-shake-640)/zoom+source.face*(move.key==='heavy'||source.id===4?17:10)+s.age*s.vx/zoom;
+          s.y=camY-hy+s.age*s.vy;
+          s.anchored=true;
+        }
+        const x=sx(s.x)+shake,y=camY-s.y;
         path([[x,y],[x+s.vx*1.8,y-s.vy*1.8]],null,s.color,s.life*.24);
       }
       fade(0,194,'#05091bef');fade(720,592,'#060914e8');
@@ -270,19 +282,31 @@ function createView(canvas,layer,images){
       text(mode==='practice'?'∞':String(Math.ceil(g.remaining/60)).padStart(2,'0'),640,58,51);
       text('ROUND '+g.round,640,94,12,gold,'center',false);
       icon('pause',1232,'Pause',[[[-5,-9],[-5,9]],[[4,-9],[4,9]]]);
-      if(mode==='practice'&&roster[hero].karate&&!touch){
+      if(mode==='practice'&&roster[hero].training&&!touch){
+        const f=roster[hero];
+        for(const [key,buttonKey,name,x] of [['skill','I',f.skill,310],['ult','O',f.ultimate,649]]){
+          const cost=Duel.moves[hero][key].cost;
+          const hot=link(key,x,583,321,38,name+' · '+buttonKey+' · '+cost+' focus');
+          const lit=hot||a.attack?.key===key;
+          box(x,583,321,38,lit?'#233865':'#090e20ed',lit?gold:'#657ca3',8);
+          text(buttonKey,x+25,602,21,gold,'center',true,.09);
+          text(name.toUpperCase(),x+49,602,17,lit?gold:white,'left',true,.07,174);
+          text(cost+' FOCUS',x+298,602,13,f.glow,'right',false);
+        }
         const hit=g.lastHit&&g.tick-g.lastHit.tick<110?g.lastHit:null;
         const names={uppercut:'Rising fist',roundhouse:'Roundhouse',sweep:'Leg sweep',
           flying:'Flying kick',lunge:'Lunge',front:'Front kick',riposte:'Counter',skill:'Iron Rush',ult:'Mountain Breaker'};
         box(40,627,1200,77,'#090e20ef','#5b6588',13);
-        text('ITTO-KAMI',72,650,22,gold,'left',true,.09);
-        text(hit?(names[hit.form]||hit.form).toUpperCase()+'    +'+hit.damage+' DMG':'LAND A STRIKE',72,679,16,white,'left',false,0,223);
-        const paths=[['J   J   J','UPPERCUT'],['J   J   K','ROUNDHOUSE'],['↓ + K','SWEEP'],['↑ + K','FLYING KICK'],['→ → J','LUNGE'],['L + J','COUNTER']];
+        text(f.karate?'ITTO-KAMI':f.name.toUpperCase(),72,650,22,gold,'left',true,.09);
+        const label=hit&&(f.karate?names[hit.form]:{skill:f.skill,ult:f.ultimate}[hit.form]);
+        text(hit?(label||hit.form).toUpperCase()+'    +'+hit.damage+' DMG':'LAND A STRIKE',72,679,16,white,'left',false,0,223);
+        const paths=f.karate?[['J   J   J','UPPERCUT'],['J   J   K','ROUNDHOUSE'],['↓ + K','SWEEP'],['↑ + K','FLYING KICK'],['→ → J','LUNGE'],['L + J','COUNTER']]:
+          [['J','LIGHT'],['K','HEAVY'],['L','GUARD'],['U','DASH'],['↑','JUMP'],['↓','DUCK']];
         paths.forEach(([keys,label],i)=>{
           const x=356+117*i;
-          const lit=hit&&(['uppercut','roundhouse','sweep','flying','lunge','riposte'][i]===hit.form||
-            i<2&&['jab','cross'].includes(hit.form));
-          text(i===4&&a.face<0?'← ← J':keys,x,651,20,lit?gold:white,'center',false);
+          const lit=hit&&(f.karate?(['uppercut','roundhouse','sweep','flying','lunge','riposte'][i]===hit.form||
+            i<2&&['jab','cross'].includes(hit.form)):hit.form===label.toLowerCase());
+          text(f.karate&&i===4&&a.face<0?'← ← J':keys,x,651,20,lit?gold:white,'center',false);
           text(label,x,678,13,lit?gold:'#b1bfdc','center',false);
         });
         const reset=link('reset',1005,630,216,33,'Reset training positions');
@@ -351,7 +375,7 @@ function createView(canvas,layer,images){
          'J J J   Rising uppercut      •      J J K   Roundhouse      •      K   Front kick',
          'Down + K   Sweep      •      Jump + K   Flying kick      •      Double-tap forward + J   Lunge',
          'Hold L and tap J just before a close strike to counter. A missed counter leaves you open.',
-         mode==='practice'?'R resets positions. T toggles dummy attacks.':'Iron Rush uses 30 focus. Mountain Breaker uses 100. Press Esc to pause.'
+         'I   Iron Rush (30 focus)      •      O   Mountain Breaker (100)      •      Try J J I or J J O.'
         ]:['Hold Down to duck under light attacks. Time your guard before impact to parry.',
          'Chain light hits into a finisher. A skill costs 30 focus. An ultimate costs 100.',
          ui.rig?roster[hero].name+' uses '+roster[hero].skill+' and '+roster[hero].ultimate+'.':'Nari lunges with Petal Step. Ren attacks from range with Echo Seal.',

@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {fitStrike} from './contact.mjs';
 import {miroMotion} from './motion.mjs';
 
 const {sin,cos,PI,min,max}=Math;
@@ -71,14 +72,14 @@ function fighter(gltf,id,clip){
     b.quaternion.copy(rest.get(b));b.rotateY(y);b.rotateX(x);b.rotateZ(z);
   }
   // Poses are evaluated from the simulation clock so hit-stop also freezes the rig.
-  function pose(p,t,ko,won,portrait){
+  function pose(p,t,ko,won,portrait,rival){
     motion?.reset();
     const a=p.attack,kind=a?.key,heavy=kind==='heavy',special=kind==='skill'||kind==='ult';
     const form=a?.form,sweep=form==='sweep',flying=form==='flying';
     const parrying=form==='intercept',lunging=form==='lunge'||id===1&&kind==='skill';
     const rising=form==='uppercut'||id===1&&kind==='ult';
     const guard=p.guarding?1:0,run=p.dash?1:0,air=p.y>0;
-    const hurt=ko||!p.stun?0:sin(PI*.65*p.stun/p.stunMax);
+    const hurt=ko||!p.stun?0:sin(PI*.65*p.stun/p.stunMax)*(.14+.86*ease((p.stunMax-p.stun)/3));
     const breath=sin(t*.056+id),step=p.walk?sin(p.stride):0;
     const wind=a?ease(a.t/(a.m.wind*.62)):0;
     const release=a?ease((a.t-a.m.wind*.6)/(a.m.wind*.4)):0;
@@ -200,17 +201,38 @@ function fighter(gltf,id,clip){
     body.position.y=footY-ground;
     if(weapon){
       weapon.position.copy(arms[1].hand.localToWorld(tmp.set(-.073,-.025,.006)));
-      weapon.quaternion.setFromAxisAngle(new T.Vector3(0,0,1),
-        id===3?-.8+.9*strike:.62+1.54*load-.84*strike+guard*.67);
+      // Raise a resting blade into a vertical guard when fighters crowd each other.
+      const close=rival?ease((225-rival.distance)/75)*(1-strike-load):0;
+      const stance=id===3?-.8+.9*strike:.62+1.54*load-.84*strike+guard*.67;
+      weapon.quaternion.setFromAxisAngle(new T.Vector3(0,0,1),mix(stance,id===3?-1.46:1.47,close));
       weapon.rotateY(.08);
     }
-    (kick?arms[1].foot:arms[jab?0:1].hand).getWorldPosition(tip);
+    // The captured uppercut uses the left hand. The procedural fallback uses the right.
+    const lead=rising&&clip?.uppercut?true:jab;
+    const limb=arms[kick||!lead?1:0];
+    const end=kick?limb.foot:limb.hand;
+    const physical=!weapon&&a&&!parrying&&!(id===2&&special);
+    if(physical&&rival&&rival.distance>0){
+      const scale=heightPx/height;
+      end.getWorldPosition(tip);
+      const h=tip.y*scale-rival.elevation;
+      if(h>=-12&&h<=rival.height){
+        // Stop at the near edge of the torso, guard, or leading shin. Allow for
+        // the hand beyond the wrist and the foot beyond the ankle.
+        const surface=rival.guarding?44:sweep?39:24;
+        const stop=(rival.distance-surface-(kick?21:13))/scale;
+        const blend=ease((a.t-a.m.wind*.45)/(.45*a.m.wind));
+        if(kick)fitStrike(limb.thigh,limb.shin,end,stop,true,blend);
+        else fitStrike(limb.arm,limb.elbow,end,stop,false,blend);
+      }
+    }
+    end.getWorldPosition(tip);
     if(weapon)tip.addScaledVector(tmp.copy(axis).applyQuaternion(weapon.quaternion),id===0?.78:.26);
   }
-  return {group,draw(p,x,y,size,t,ko,won,portrait=false){
+  return {group,draw(p,x,y,size,t,ko,won,portrait=false,rival){
     // Evaluate bones in meter space, then mirror the whole pose toward the rival.
     group.position.set(0,0,0);group.scale.setScalar(1);group.updateMatrixWorld(true);
-    pose(p,t,ko,won,portrait);
+    pose(p,t,ko,won,portrait,rival);
     const scale=(portrait?size:heightPx*size)/height;
     group.scale.set(scale*p.face,scale,scale);
     group.position.set(x,720-y,0);

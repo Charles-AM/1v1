@@ -43,7 +43,7 @@
     }catch{ui.muted=true;}
   }
   function effects(g){
-    for(const s of ui.sparks){s.x+=s.vx;s.y+=s.vy;s.vy-=.5;s.life--;}
+    for(const s of ui.sparks){s.x+=s.vx;s.y+=s.vy;s.vy-=.5;s.life--;s.age++;}
     ui.sparks=ui.sparks.filter(s=>s.life>0);
     ui.shake*=-.65;
     if(g.phase==='intro'&&g.delay===40)sound(560,140,.38,'triangle',.2);
@@ -60,10 +60,13 @@
         sound(181,37,.22,'sine',.29);
         sound(630,55,.13,'sawtooth',.053);
       }else sound(parry?1700:840,parry?900:450,.27,'triangle',.15);
-      const colors=['#fffde6',hit?'#ffab37':'#98f2ff','#fff8ce'];
+      const power=hit&&(e.key==='skill'||e.key==='ult');
+      const colors=power?['#ffffff',Duel.fighters[g.p[e.side].id].glow,Duel.fighters[g.p[e.side].id].color]:
+        ['#fffde6',hit?'#ffab37':'#98f2ff','#fff8ce'];
+      if(power)sound(e.key==='ult'?97:136,28,e.key==='ult'?.54:.32,'triangle',.35);
       for(let i=0;i<(reduced?5:31);i++){
         const angle=Math.random()*Math.PI*2, speed=3+Math.random()*13;
-        ui.sparks.push({x:e.x,y:e.y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,
+        ui.sparks.push({x:e.x,y:e.y,source:e.side,age:0,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,
           color:colors[i%3],life:6+Math.random()*11});
       }
     }
@@ -102,7 +105,9 @@
     unlock();
     if(id==='sound')ui.muted=!ui.muted;
     sound(390,520,.095,'sine',.045);
-    if(id==='play'||id==='restart'){
+    if(id==='skill'||id==='ult'){
+      if(ui.screen==='fight'&&ui.mode==='practice')inputs[0].press=id;
+    }else if(id==='play'||id==='restart'){
       ui.game=Duel.create(ui.mode,ui.hero,ui.level,Math.random,ui.opponent);
       ui.sparks=[];ui.shake=0;change('fight');
     }else if(id==='drill'){
@@ -166,7 +171,7 @@
       }
       return;
     }
-    if(ui.mode==='practice'&&Duel.fighters[ui.hero].karate&&['KeyR','KeyT'].includes(ev.code)){
+    if(ui.mode==='practice'&&Duel.fighters[ui.hero].training&&['KeyR','KeyT'].includes(ev.code)){
       if(!ev.repeat)activate(ev.code==='KeyR'?'reset':'drill');
       return;
     }

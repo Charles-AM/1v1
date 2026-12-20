@@ -68,9 +68,39 @@ function selection(ui,ctx,images,layer,tools){
   button('play',mode==='practice'?'START TRAINING':'START DUEL',874,631,338,70,true);
 }
 
-function technique(ctx,p,t,f,path){
+function technique(ctx,p,t,f,path,hx,hy){
   const {key,m}=p.attack,ult=key==='ult',skill=key==='skill'||ult;
   const reach=m.reach;
+  if(p.id===1&&skill){
+    // Iron Rush trails the driving fist. Mountain Breaker rises with the strike.
+    const phase=Math.max(0,p.attack.t-m.wind)/(m.active+3);
+    ctx.translate(hx,hy);
+    ctx.globalAlpha=Math.max(0,1-phase*phase);
+    ctx.shadowBlur=9;
+    if(ult){
+      for(let i=0;i<3;i++){
+        const k=i*13;
+        ctx.beginPath();
+        ctx.moveTo(-78-k,215);
+        ctx.quadraticCurveTo(62-k,151,5-k*.6,-44-phase*68);
+        ctx.quadraticCurveTo(33-k,115,-78-k,215);
+        ctx.fillStyle=[f.color,'#80daff','#ffffef'][i];ctx.fill();
+      }
+      for(let j=0;j<3;j++){
+        const r=28+62*phase+16*j;
+        ctx.beginPath();ctx.ellipse(-7,49+j*41-80*phase,r,r*.27,-.15,0,2*Math.PI);
+        ctx.lineWidth=3-j*.7;ctx.strokeStyle=j===0?'#fffceb':f.glow;ctx.stroke();
+      }
+    }else{
+      for(let i=-3;i<=3;i++){
+        const y=i*9;
+        path([[-118-13*(i*i%5),y*1.8],[5,y*.38],[-37,y*.53+5]],i%2?f.color:f.glow);
+      }
+      ctx.strokeStyle='#e7faff';ctx.lineWidth=3;
+      ctx.beginPath();ctx.ellipse(7,0,14+phase*17,34+phase*42,-.14,0,2*Math.PI);ctx.stroke();
+    }
+    return;
+  }
   ctx.translate(0,-148);
   if(p.id===2&&(skill||key==='heavy')){
     const count=ult?9:skill?6:3;

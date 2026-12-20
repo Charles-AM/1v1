@@ -30,7 +30,7 @@ const Duel = (() => {
   }
   function reset(g){
     g.p=[player(g.hero,0),player(g.opponent,1)];
-    if(g.mode==='practice'&&fighters[g.hero].karate){
+    if(g.mode==='practice'&&fighters[g.hero].training){
       g.p[0].x=571;g.p[1].x=709;
     }
     g.phase=g.mode==='practice'?'fight':'intro';
@@ -82,7 +82,7 @@ const Duel = (() => {
   }
   function queue(p,key,life){
     const a=p.attack;
-    if((a?.form==='jab'||a?.form==='cross')&&(key==='light'||key==='heavy')){
+    if((a?.form==='jab'||a?.form==='cross')&&['light','heavy','skill','ult'].includes(key)){
       // Save a fast third tap while waiting for the jab to connect.
       if(a.form==='jab'&&p.buffer?.key==='light'){
         a.finish=key;return;
@@ -154,7 +154,16 @@ const Duel = (() => {
     if(p.attack){
       const {key,m,t}=p.attack;
       const start=Math.floor(m.wind*.56);
-      if(t>=start && t<m.wind+m.active) p.x+=p.face*m.drive/(m.wind+m.active-start);
+      // Close the gap without pushing the other fighter through the arena.
+      // Only the hit response can move a stationary defender.
+      if(!p.attack.used && t>=start && t<m.wind+m.active){
+        const above=Math.abs(p.y-q.y)>115&&p.attack.form!=='flying';
+        const kick=key==='heavy'&&(karate||p.id===4);
+        const space=kick&&p.attack.form!=='sweep'?Math.min(155,m.reach):bodyGap;
+        const room=above?m.drive:(q.x-p.x)*p.face-space;
+        const drive=m.drive/(m.wind+m.active-start);
+        p.x+=p.face*clamp(room,0,drive);
+      }
       if(t===m.wind&&m.active) event(g,'swing',p,{key});
       return;
     }
@@ -187,7 +196,10 @@ const Duel = (() => {
   function resolve(g,p,q,a){
     const {key,m}=a;
     a.used=true;
-    const impact={key,x:q.x-p.face*35,y:q.y+(a.form==='sweep'?34:a.form==='uppercut'?208:145)};
+    a.contactDistance=Math.abs(q.x-p.x);
+    const height={jab:192,cross:215,uppercut:244,roundhouse:174,sweep:36,front:193,
+      flying:74,lunge:172,riposte:215}[a.form]??(fighters[p.id].karate?(key==='ult'?244:215):145);
+    const impact={key,x:q.x-p.face*(q.guarding?46:24),y:clamp(p.y+height,q.y+26,q.y+250)};
     if(q.attack?.form==='intercept'&&q.attack.t<q.attack.m.wind&&
        (key==='light'||key==='heavy')&&Math.abs(q.x-p.x)<=170){
       stagger(p,23);
@@ -214,7 +226,9 @@ const Duel = (() => {
     const damage=Math.round(m.damage*scaling*(counter?1.2:1)*Math.max(.65,1-.08*p.combo));
     q.hp=Math.max(0,q.hp-damage);
     q.vx=p.face*(key==="light" && a.follow===2 && !a.form ? 15 : m.push);
-    if(a.form==='uppercut'){
+    if(fighters[p.id].karate&&key==='ult'){
+      q.vy=16;q.y=Math.max(1,q.y);
+    }else if(a.form==='uppercut'){
       q.vy=12;q.y=Math.max(1,q.y);notice(p,'RISING FIST');
     }else if(a.form==='roundhouse')notice(p,'ROUNDHOUSE');
     else if(a.form==='sweep')notice(p,'LEG SWEEP');
@@ -232,7 +246,7 @@ const Duel = (() => {
       g.lastHit={form:a.form||a.key,damage,follow:a.follow,tick:g.tick};
     }
     stagger(q,blocked?44:m.stun);
-    q.reaction=a.form;
+    q.reaction=fighters[p.id].karate&&key==='ult'?'uppercut':a.form;
     g.freeze=key==='ult'?12:key==='light'?4:7;
     event(g,'hit',p,{...impact,damage});
   }
@@ -282,15 +296,19 @@ const Duel = (() => {
     else if(rand()<.64)b.input={guard:true};
     return b.input;
   }
+  const bodyGap=117;
   function separate(a,b){
     const limit=93;
     const keep=p=>{p.x=clamp(p.x,limit,1280-limit);};
     keep(a);keep(b);
-    if(Math.abs(a.y-b.y)>115)return;
+    // A committed flying kick occupies a lane until it lands or misses.
+    const flying=[a,b].some(p=>p.attack?.form==='flying'&&p.attack.t<p.attack.m.wind+p.attack.m.active);
+    if(Math.abs(a.y-b.y)>(flying?183:115))return;
     const [l,r]=a.x<=b.x?[a,b]:[b,a];
-    if(r.x-l.x<117){
-      const middle=clamp((r.x+l.x)/2,limit+58.5,1280-limit-58.5);
-      l.x=middle-58.5;r.x=middle+58.5;
+    if(r.x-l.x<bodyGap){
+      const half=bodyGap/2;
+      const middle=clamp((r.x+l.x)/2,limit+half,1280-limit-half);
+      l.x=middle-half;r.x=middle+half;
     }
   }
   function step(g,left={},right={}){

@@ -73,6 +73,12 @@ The local build strips unused morph targets, repacks textures and keeps the skel
 
 Check out a previous checkpoint in a separate directory with `git worktree add ../arc-restore <commit>`. The original two-character build at `6d6b885` runs directly from index.html. For a checkpoint with the five-fighter renderer, follow the local build instructions above.
 
+### Training and specials
+
+Each 3D fighter starts Training within striking range, with unlimited Focus. On desktop, click the named moves above the guide or use **I** for the 30 Focus skill and **O** for the 100 Focus ultimate. Local Player 2 uses **5** and **6**. On touch screens, use Skill or Ult. Press R to reset positions and T to toggle dummy attacks in Training.
+
+Unarmed strikes use a two-joint adjustment for close contact. The hand or foot stops at the near side of the opponent or their guard. The simulation uses attack windows, distance and height for damage. Weapons and ranged effects use their own reach.
+
 ### Miro motion playtest
 
 Pick Miro as Player 1 in Training. He starts within jab range. Tap the keys in sequence. The first two punches must land to unlock a finisher. The guide highlights the selected technique and shows damage from the last hit.
@@ -86,9 +92,10 @@ Pick Miro as Player 1 in Training. He starts within jab range. Tap the keys in s
 | Up then K | Flying kick |
 | Double-tap toward the opponent, then J | Lunging punch |
 | Hold L and tap J just before a close strike | Intercept and counter |
-| R / T in Miro Training | Reset positions / toggle dummy attacks |
+| I or J, J, I | Iron Rush. Drive forward with a straight punch. |
+| O or J, J, O | Mountain Breaker. Launch a rival with a rising blow. |
 
-The five-fighter build optionally reads `Miro.motion.json` beside the VRM files. Miro uses captured motion for idle, jab, cross, uppercut and roundhouse. His counter reuses the cross. The other techniques use procedural poses. The simulation controls movement, contact and recovery. A build without the motion file uses procedural poses throughout.
+The five-fighter build optionally reads `Miro.motion.json` beside the VRM files. Miro uses captured motion for idle, jab, cross, uppercut and roundhouse. His counter and Iron Rush reuse the cross. Mountain Breaker uses the rising uppercut. The other techniques use procedural poses. The simulation controls movement, contact and recovery. A build without the motion file uses procedural poses throughout.
 
 ### Rebuilding the local motion file
 

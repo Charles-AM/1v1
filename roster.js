@@ -10,7 +10,7 @@ function installRoster(duel){
   ];
   const m=duel.move;
   duel.fighters.splice(0,2,...profiles.map(([name,style,skill,ultimate,color,glow,speed])=>
-    ({name,style,skill,ultimate,color,glow,speed})));
+    ({name,style,skill,ultimate,color,glow,speed,training:true})));
   // Keep the variants separate from the four base buttons and from classic Ren.
   duel.fighters[1].karate={
     cross:m(7,4,18,151,72,20,4,27),

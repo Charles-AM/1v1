@@ -43,7 +43,8 @@ export function miroMotion(clip,bones,rest){
     if(portrait){lastPlayer=null;return 0;}
     const a=p.attack;
     const lead=a?.form==='jab'||(!a?.form&&a?.key==='light'&&a.follow%2===0);
-    const take=a&&clip[a.form==='riposte'?'cross':a.form];
+    const motionName=a?.key==='ult'?'uppercut':a?.key==='skill'||a?.form==='riposte'?'cross':a?.form;
+    const take=clip[motionName];
     const walk=!a&&p.walk;
     const enabled=!ko&&!won&&!p.stun&&!p.dash&&!p.guarding&&!p.duck&&!p.y&&
       (lead||take?.frames||!a);
@@ -72,14 +73,14 @@ export function miroMotion(clip,bones,rest){
       q.slerp(next.fromArray(jab[0],offset),.56);
       if(sample){
         punch.fromArray(frames[frame],offset).slerp(next.fromArray(frames[Math.min(frame+1,frames.length-1)],offset),sample.frame-frame);
-        const guard=a.form==='uppercut'&&/J_Bip_R_(Shoulder|UpperArm|LowerArm|Hand)/.test(bone.name);
+        const guard=motionName==='uppercut'&&/J_Bip_R_(Shoulder|UpperArm|LowerArm|Hand)/.test(bone.name);
         if(!guard)q.slerp(punch,sample.weight);
       }
       // The boxing clip steps nearly a meter while the game advances a few pixels.
       // Keep the opening stance under both clips and pass hip twist into the spine.
       const leg=/Leg|Foot/.test(bone.name);
       if(i===0||leg){
-        const transfer=a?.form==='roundhouse'?1:a?.form==='uppercut'?.64:.12;
+        const transfer=motionName==='roundhouse'?1:motionName==='uppercut'?.64:.12;
         stance.fromArray(jab[0],offset).slerp(q,.12+(transfer-.12)*(sample?.weight||0));
         if(i===0)hipCorrection.copy(stance).invert().multiply(q);
         q.copy(stance);
