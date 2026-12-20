@@ -11,6 +11,15 @@ function installRoster(duel){
   const m=duel.move;
   duel.fighters.splice(0,2,...profiles.map(([name,style,skill,ultimate,color,glow,speed])=>
     ({name,style,skill,ultimate,color,glow,speed,training:true,stanceGap:135})));
+  // Specials spend one segment of Focus. These properties apply to I only.
+  const specials=[
+    {height:166,stepOut:50,help:'Slash through the opening, then spring back on hit.'},
+    {height:215,rush:true,guardDamage:52,help:'Rush back into range and break a weakened guard.'},
+    {height:115,radius:64,help:'Freeze a marked spot. The opponent can move out.'},
+    {height:148,slip:true,help:'Dip under light strikes and close the gap.'},
+    {height:221,antiAir:true,help:'Catch jumping rivals with a rising kick.'}
+  ];
+  duel.fighters.forEach((f,i)=>f.special=specials[i]);
   // Keep the variants separate from the four base buttons and from classic Ren.
   // Center separation for an extended leg, including the foot and the
   // opponent's near surface. Distances are in unzoomed arena pixels.
@@ -28,9 +37,9 @@ function installRoster(duel){
   };
   duel.moves.splice(1,1,
     {light:m(7,4,15,149,55,15,4,19),heavy:m(16,6,21,166,150,25,14,46),
-     skill:m(13,7,21,165,127,24,13,188,30),ult:m(22,10,31,190,310,36,18,180,100)},
+     skill:m(13,7,21,165,127,24,17,264,30),ult:m(22,10,31,190,310,36,18,180,100)},
     {light:m(10,5,17,164,57,16,6,16),heavy:m(22,7,27,216,132,24,10,18),
-     skill:m(19,7,26,373,98,30,6,9,30),ult:m(30,9,35,418,274,43,12,12,100)},
+     skill:m(19,7,26,373,98,30,6,0,30),ult:m(30,9,35,418,274,43,12,12,100)},
     {light:m(6,3,14,140,43,14,3,26),heavy:m(15,5,23,170,112,20,9,62),
      skill:m(11,6,24,156,104,20,8,249,30),ult:m(18,8,33,190,268,33,15,245,100)},
     {light:m(8,4,16,160,51,16,5,24),heavy:m(18,6,22,187,135,25,13,45),

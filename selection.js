@@ -68,26 +68,11 @@ function selection(ui,ctx,images,layer,tools){
   button('play',mode==='practice'?'START TRAINING':'START DUEL',874,631,338,70,true);
 }
 
-function technique(ctx,p,t,f,path,hx,hy){
-  const {key,m}=p.attack,skill=key==='skill';
-  const reach=m.reach;
-  if(p.id===1&&skill){
-    // Iron Rush trails the driving fist.
-    const phase=Math.max(0,p.attack.t-m.wind)/(m.active+3);
-    ctx.translate(hx,hy);
-    ctx.globalAlpha=Math.max(0,1-phase*phase);
-    ctx.shadowBlur=9;
-    for(let i=-3;i<=3;i++){
-      const y=i*9;
-      path([[-118-13*(i*i%5),y*1.8],[5,y*.38],[-37,y*.53+5]],i%2?f.color:f.glow);
-    }
-    ctx.strokeStyle='#e7faff';ctx.lineWidth=3;
-    ctx.beginPath();ctx.ellipse(7,0,14+phase*17,34+phase*42,-.14,0,2*Math.PI);ctx.stroke();
-    return;
-  }
+function technique(ctx,p,t,f,path){
+  const {key,m}=p.attack,reach=m.reach;
   ctx.translate(0,-148);
-  if(p.id===2&&(skill||key==='heavy')){
-    const count=skill?6:3;
+  if(p.id===2&&key==='heavy'){
+    const count=3;
     for(let i=0;i<count;i++){
       const x=79+(reach-90)*(i+1)/count,h=75+(i+1)*85/count+Math.sin(i*13+t*.2)*14;
       path([[x-25,143],[x+12,-h*.45],[x+20,139]],'#3183daba',f.glow,2);
@@ -98,18 +83,124 @@ function technique(ctx,p,t,f,path,hx,hy){
     ctx.scale(reach-35,87);ctx.beginPath();
     ctx.arc(0,0,1,-1.64,.64);ctx.arc(0,0,.94,.64,-1.64,true);
     ctx.fillStyle=f.glow;ctx.fill();ctx.restore();
-    if(skill)for(let i=0;i<16;i++){
-      ctx.beginPath();ctx.ellipse((i*37+t*5)%reach,Math.sin(11*i+t*.15)*95,7,3,i+t*.1,0,Math.PI*2);
-      ctx.fillStyle=i%2?f.glow:f.color;ctx.fill();
-    }
   }else{
     for(let i=0;i<4;i++){
       const y=(i-2)*13+Math.sin(t+i)*8;
-      path([[skill?-84:30,y+12],[reach-20,y-8],[reach,y-6]],i%2?f.glow:f.color);
+      path([[30,y+12],[reach-20,y-8],[reach,y-6]],i%2?f.glow:f.color);
     }
-    if(skill){
-      ctx.strokeStyle=f.glow;ctx.lineWidth=3;ctx.beginPath();
-      ctx.ellipse(reach-24,0,18,59,-.1,0,Math.PI*2);ctx.stroke();
+  }
+}
+
+// Special moves stay in the arena. The limb drives the trail and the game
+// clock drives the expanding hit effect, even while the pose is held.
+function skillArt(ctx,p,f,path,hx,hy,reduced){
+  const a=p.attack,{m,t,landed}=a,id=p.id;
+  const clamp=x=>Math.max(0,Math.min(1,x));
+  const charge=clamp(t/m.wind),release=clamp((charge-.62)/.38);
+  const age=a.contactAge??0;
+  const fade=1-clamp(a.used?(age-9)/13:(t-m.wind-m.active)/6);
+  if(!fade)return;
+  const bloom=1-(1-clamp((age+1)/11))**3;
+  const c=f.color,l=f.glow,w='#fffdf3',tau=Math.PI*2;
+  const x=(a.contactDistance??m.reach)-24;
+  const y=-(f.special?.height??155);
+  const clock=reduced?0:t+age;
+  const alpha=fade*(.25+.75*charge);
+  function glow(x,y,r,color){
+    const g=ctx.createRadialGradient(x,y,0,x,y,r);
+    g.addColorStop(0,w);g.addColorStop(.21,color);g.addColorStop(1,color+'00');
+    ctx.fillStyle=g;ctx.fillRect(x-r,y-r,r*2,r*2);
+  }
+  function ring(x,y,rx,ry,angle,color,width){
+    ctx.beginPath();ctx.ellipse(x,y,rx,ry,angle,0,tau);
+    ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
+  }
+  function ribbon(ax,ay,bx,by,cx,cy,width){
+    for(const [size,color] of [[width,c+'ae'],[width*.63,l],[width*.23,w]]){
+      ctx.beginPath();ctx.moveTo(ax,ay);ctx.quadraticCurveTo(bx,by,cx,cy);
+      ctx.quadraticCurveTo(bx-size,by-size,ax,ay);
+      ctx.fillStyle=color;ctx.fill();
+    }
+  }
+  ctx.globalAlpha=alpha;
+  if(id===2){
+    // Keep the frost marker fixed where the spell was cast. Moving out beats it.
+    const mark=(a.mark-p.x)*p.face||m.reach;
+    const radius=f.special.radius;
+    ring(mark,-5,radius,11,0,l,2);
+    ring(mark,-5,radius*(1-.69*charge),7,0,c,3);
+    for(let i=0;i<6;i++){
+      const angle=i*tau/6+clock*.045;
+      path([[mark+Math.cos(angle)*radius,-5+Math.sin(angle)*10],
+        [mark+Math.cos(angle+2.09)*radius,-5+Math.sin(angle+2.09)*10]],null,l,1);
+    }
+    glow(hx,hy,27,c);
+    if(release>0){
+      const grow=release*release;
+      for(const i of [-1,1,0]){
+        const base=mark+i*33,tip=base+i*29;
+        const h=grow*(i?145:235);
+        const ice=ctx.createLinearGradient(0,1,0,-h);
+        ice.addColorStop(0,'#082990d9');ice.addColorStop(.62,'#18c8e2aa');ice.addColorStop(1,w);
+        path([[base-26,0],[base-21,-h*.7],[tip,-h],[base+25,-h*.53],[base+18,0]],ice,l,1.6);
+        path([[base-23,-3],[tip,-h],[base-9,-h*.45]],'#affbffc9');
+        path([[tip,-h],[base+25,-h*.53],[base+14,-h*.51]],w);
+      }
+    }
+  }else{
+    glow(hx,hy,13+charge*26,c);
+    if(!release)return;
+    ctx.globalAlpha=alpha*release;
+    if(id===0){
+      const edge=x+42;
+      ribbon(-72,-73,edge*.68,-37,edge+18,-277,46);
+      ribbon(-26,-72,edge*.68,-57,edge+4,-250,9);
+      for(let i=0;i<(reduced?4:14);i++){
+        const u=(i*41+clock*2)%107/107;
+        ctx.beginPath();ctx.ellipse(-44+u*(edge+85),-66-191*u*u+Math.sin(i*2.2+clock*.12)*34,
+          6+i%6,3+i%3,i*.9+clock*.12,0,tau);ctx.fillStyle=i%3?l:c;ctx.fill();
+      }
+    }else if(id===1){
+      // Pressure cone and compressed shock rings along the actual punching arm.
+      for(let i=-4;i<=4;i++){
+        const dy=i*13,tail=116+(i*i*23)%91;
+        path([[hx-tail,hy+dy],[hx+11,hy+dy*.13],[hx-49,hy+dy*.52+5]],i%2?'#1362f8bc':l);
+      }
+      for(let i=0;i<3;i++){
+        const r=21+i*12+(landed?bloom*17:0);
+        ring(hx-62+i*33,hy,r*.3,r,-.15,i===2?w:c,3-i*.55);
+      }
+      if(landed){
+        for(const s of [-1,1])path([[hx,hy],[hx+31,hy+s*13],[hx+22,hy+s*24],[hx+92*bloom,hy+s*42]],null,l,3);
+      }
+    }else if(id===3){
+      for(let i=0;i<6;i++){
+        const yy=-78-i*22;
+        path([[-195+i*17,yy+11],[52,yy-8],[14,yy+1]],i%2?'#431680bd':c+'ae');
+      }
+      for(const i of [-1,0,1]){
+        const yy=y+i*15;
+        path([[-101,yy-41],[x,yy-7],[x+76,yy+13],[x-16,yy+3]],i?c:w);
+      }
+    }else{
+      ribbon(-22,-24,hx+66,-51,hx+12,hy-24,54);
+      ribbon(6,-19,hx+91,-72,hx+23,hy-14,15);
+      for(let i=0;i<10;i++){
+        const u=(i*31+clock*2)%101/101;
+        const dx=hx*(.54+.69*u)+Math.cos(i*8)*18,dy=-14+(hy+12)*u;
+        path([[dx-7,dy+13],[dx,dy-16],[dx+3,dy+3]],i%2?l:c);
+      }
+    }
+  }
+  if(a.used){
+    const limb=id===1||id===4,tx=limb?hx+12:x,ty=limb?hy:y;
+    ctx.globalAlpha=fade;
+    if(!landed){ring(tx,ty,18,48,.04,'#bbfaff',3);return;}
+    glow(tx,ty,42+16*(1-bloom),l);
+    for(let i=0;i<(reduced?5:12);i++){
+      const angle=i*2.4,dx=Math.cos(angle),dy=Math.sin(angle),d=(38+i%5*13)*bloom;
+      path([[tx+dx*d,ty+dy*d],[tx+dx*10-3*dy,ty+dy*10+3*dx],
+        [tx+dx*10+3*dy,ty+dy*10-3*dx]],i%3?w:l);
     }
   }
 }

@@ -266,7 +266,7 @@ test('the kick setup respects the back wall and a retreating opponent can escape
   }
 });
 
-test('double-tap back rolls twice for every 3D fighter facing either way, then recovers',()=>{
+test('double-tap back rolls once for every 3D fighter facing either way, then recovers',()=>{
   for(const id of duel.fighters.keys())for(const face of [-1,1]){
     const g=duel.create('local',id),[p,q]=g.p;
     g.phase='fight';p.x=640;q.x=p.x+face*190;p.face=face;
@@ -274,16 +274,16 @@ test('double-tap back rolls twice for every 3D fighter facing either way, then r
     duel.step(g,away);duel.step(g);
     const start=p.x,meter=p.meter;
     let turns=0;
-    for(let i=0;i<58;i++){
+    for(let i=0;i<36;i++){
       const x=p.x;
       duel.step(g,i===0?away:i===15?{press:'heavy'}:{});
       if(g.events.some(e=>e.type==='roll'))turns++;
       assert((x-p.x)*face>=0);
       assert(!p.attack);
-      if(!i)assert.equal(p.roll.turns,2);
+      if(!i)assert.equal(p.roll.total,36);
     }
-    assert.equal(turns,2);
-    assert(Math.abs((start-p.x)*face-436)<1e-6);
+    assert.equal(turns,1);
+    assert(Math.abs((start-p.x)*face-218)<1e-6);
     assert.equal(p.roll,null);assert.equal(p.face,face);assert(p.meter>=meter);
     duel.step(g,away);duel.step(g);duel.step(g,away);
     assert(!p.roll);assert(p.rollDelay>0);
@@ -293,11 +293,11 @@ test('double-tap back rolls twice for every 3D fighter facing either way, then r
 });
 
 test('back rolls honor walls, a held direction and the double tap window',()=>{
-  for(const [room,count] of [[96,0],[197,1],[345,2]]){
+  for(const [room,distance] of [[96,0],[197,197-5.2],[345,218]]){
     const g=spar(170),[p,q]=g.p;
     p.x=93+room;q.x=p.x+170;
     duel.step(g,{left:true});duel.step(g);duel.step(g,{left:true});
-    assert.equal(p.roll?.turns??0,count);
+    assert(Math.abs((p.roll?.distance??0)-distance)<1e-6);
     for(let i=0;i<66;i++){duel.step(g);assert(p.x>=93);}
     assert(!p.roll);
   }
@@ -350,4 +350,57 @@ test('ultimate impact runs once on a confirmed hit and expires independently of 
       if(result==='parry'||result==='miss')assert.equal(q.hp,1000);
     }
   }
+});
+
+test('one back roll into Iron Rush closes the gap and pressures a guard on either side',()=>{
+  for(const dir of [-1,1])for(const guard of [false,true]){
+    const g=spar(154,dir<0),[p,q]=g.p;
+    const away=dir===1?{left:true}:{right:true};
+    for(let i=0;i<4;i++)duel.step(g,away);
+    duel.step(g);duel.step(g,away);
+    for(let i=0;i<35;i++)duel.step(g);
+    assert(!p.roll);assert((q.x-p.x)*dir>380);
+    for(let t=0;t<16;t++)duel.step(g,t?{}:{press:'skill'},{guard});
+    assert.equal(p.attack.used,true);
+    assert.equal(p.attack.blocked,guard);
+    assert.equal(q.guard,guard?48:100);
+    assert.equal(q.hp,guard?989:873);
+    assert(p.meter<10);
+  }
+});
+
+test('Petal Step retreats only after a clean strike',()=>{
+  for(const guard of [true,false]){
+    const g=duel.create('local',0),[p,q]=g.p;
+    g.phase='fight';q.x=p.x+170;
+    let start;
+    for(let t=0;t<60;t++){
+      duel.step(g,t?{}:{press:'skill'},{guard});
+      if(p.attack?.used)start??=p.x;
+    }
+    assert.equal(start-p.x,guard?0:50);
+  }
+});
+
+test('Frost Pillar marks a fixed spot that a moving opponent can escape',()=>{
+  const g=duel.create('local',2),[p,q]=g.p;
+  g.phase='fight';q.x=p.x+200;
+  const mark=q.x;
+  for(let t=0;t<30;t++){
+    duel.step(g,t?{}:{press:'skill'},{right:true});
+    assert.equal(p.attack.mark,mark);
+  }
+  assert(q.x-p.x<p.attack.m.reach);assert.equal(q.hp,1000);
+});
+test('Shadow Slip passes under a light attack during the approach',()=>{
+  const g=duel.create('local',3),[p,q]=g.p;
+  g.phase='fight';q.x=p.x+151;
+  for(let t=0;t<20;t++)duel.step(g,t?{}:{press:'skill'},t?{}:{press:'light'});
+  assert.equal(p.hp,1000);assert(q.hp<1000);
+});
+test('Rising Heel catches a jumping rival near the apex',()=>{
+  const g=duel.create('local',4),[p,q]=g.p;
+  g.phase='fight';q.x=p.x+164;
+  for(let t=0;t<16;t++)duel.step(g,t?{}:{press:'skill'},t?{}:{press:'jump'});
+  assert(q.y>126);assert.equal(q.hp,883);assert.equal(q.vy,10);
 });

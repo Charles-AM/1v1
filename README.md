@@ -73,15 +73,23 @@ The local build strips unused morph targets, repacks textures and keeps the skel
 
 Check out a previous checkpoint in a separate directory with `git worktree add ../arc-restore <commit>`. The original two-character build at `6d6b885` runs directly from index.html. For a checkpoint with the five-fighter renderer, follow the local build instructions above.
 
-### Double back roll
+### Back roll
 
 In the five-fighter build, tap away from the opponent twice within 16 frames (about a quarter second). Use ← ← when facing right and → → when facing left. Local Player 2 uses A or D. A single tap or a held direction still walks.
 
-Two rolls take just under a second. The middle of each roll avoids ordinary light and heavy strikes. A sweep, skill or ultimate still connects if it reaches you. Near an arena edge, the fighter rolls once or shows **NO ROOM**. Training displays the recovery timer.
+Each double tap triggers one back roll lasting 0.6 seconds. The middle of the roll avoids ordinary light and heavy strikes. A sweep, skill or ultimate still connects if it reaches you. The roll shortens near the arena edge and shows **NO ROOM** at the wall. Training displays the recovery timer.
 
 ### Training and specials
 
 Each 3D fighter starts Training within striking range, with unlimited Focus. On desktop, click the named moves above the guide or use **I** for the 30 Focus skill and **O** for the 100 Focus ultimate. Local Player 2 uses **5** and **6**. On touch screens, use Skill or Ult. Press R to reset positions and T to toggle dummy attacks in Training.
+
+| Special | How to use it |
+| --- | --- |
+| Nari · Petal Step | Land a slash to automatically spring back. A block leaves Nari close. |
+| Miro · Iron Rush | Roll back once and press I as Miro stands. The rush removes 52 guard points on block. |
+| Jizo · Frost Pillar | Mark the ground under the opponent. The ice erupts there even if the opponent moves. |
+| Hikuto · Shadow Slip | Time the low approach to slip under a light strike. |
+| Yuzo · Rising Heel | Catch a jumping fighter and launch them with a rising kick. |
 
 Unarmed strikes use a two-joint adjustment for close contact. The hand or foot stops at the near side of the opponent or their guard. The simulation uses attack windows, distance and height for damage. Weapons and ranged effects use their own reach.
 

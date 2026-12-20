@@ -59,6 +59,18 @@
     notes.forEach((n,i)=>sound(pitch*n,pitch*n*(id===2?.98:id===3?.24:.63),
       id===2?.44:.21,id===1?'triangle':'sine',.073/(1+i*.25),i*.057));
   }
+  function skillSound(id,hit){
+    const tone=[820,115,1480,470,690][id];
+    if(!hit){
+      sound(tone*.42,tone*1.55,.18,'triangle',.095);
+      sound(94,165,.16,'sine',.08);
+      return;
+    }
+    sound(tone*1.6,tone*(id===2?.93:.29),.2,'triangle',.12);
+    sound(112,34,.23,'sine',.22);
+    if(id===2||id===0)sound(tone*1.67,tone*1.31,.26,'sine',.05,.06);
+    if(id===1)sound(81,29,.19,'triangle',.19,.056);
+  }
   function unlock(){
     if(!window.AudioContext)return;
     try{
@@ -77,6 +89,7 @@
       if(e.type==='dash')sound(172,55,.16,'triangle');
       if(e.type==='charge'){
         if(e.key==='ult'&&ui.rig)ultimateSound(g.p[e.side].id,false);
+        else if(ui.rig)skillSound(g.p[e.side].id,false);
         else sound(160,760,.32,'sine',.06);
       }
       if(e.type==='land')sound(92,41,.14);
@@ -95,7 +108,8 @@
       const power=hit&&(e.key==='skill'||e.key==='ult');
       const colors=power?['#ffffff',Duel.fighters[g.p[e.side].id].glow,Duel.fighters[g.p[e.side].id].color]:
         ['#fffde6',hit?'#ffab37':'#98f2ff','#fff8ce'];
-      if(power)sound(e.key==='ult'?97:136,28,e.key==='ult'?.54:.32,'triangle',.35);
+      if(power&&ui.rig)skillSound(g.p[e.side].id,true);
+      else if(power)sound(e.key==='ult'?97:136,28,e.key==='ult'?.54:.32,'triangle',.35);
       for(let i=0;i<(reduced?5:31);i++){
         const angle=Math.random()*Math.PI*2, speed=3+Math.random()*13;
         ui.sparks.push({x:e.x,y:e.y,source:e.side,age:0,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,

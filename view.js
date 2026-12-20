@@ -194,6 +194,12 @@ function createView(canvas,layer,images){
         if(a){
           if(ui.rig&&a.key==='ult')continue;
           const [hx,hy]=hands[p.side];
+          if(ui.rig&&a.key==='skill'){
+            ctx.save();ctx.translate(x,y);ctx.scale(p.face*zoom,zoom);
+            skillArt(ctx,p,f,path,(hx-x)*p.face/zoom,(hy-y)/zoom,ui.reduced);
+            ctx.restore();
+            continue;
+          }
           const power=a.key==='skill'||a.key==='ult';
           const active=a.t>=a.m.wind-2 && a.t<=a.m.wind+a.m.active+3;
           // Keep Miro's unarmed strikes clean. Only show a flash on contact.
@@ -217,7 +223,7 @@ function createView(canvas,layer,images){
           if(active){
             ctx.save();ctx.translate(x,y);ctx.scale(p.face*zoom,zoom);ctx.shadowColor=f.color;ctx.shadowBlur=13;
             if(ui.rig){
-              technique(ctx,p,g.tick,f,path,(hx-x)*p.face/zoom,(hy-y)/zoom);
+              technique(ctx,p,g.tick,f,path);
             }else if(p.id===1&&a.key==='skill'){
               const pts=Array.from({length:18},(_,j)=>[105+15*j,-153+sin(j*17+g.tick)*15]);
               path(pts,null,f.color,17);path(pts,null,white,4);
@@ -384,12 +390,12 @@ function createView(canvas,layer,images){
         const help=roster[hero].karate?[
          'J J J   Rising uppercut      •      J J K   Roundhouse      •      K   Front kick',
          'Down + K   Sweep      •      Jump + K   Flying kick      •      Double-tap forward + J   Lunge',
-         'L + J   Timed counter      •      Double-tap away from your rival to roll backward twice.',
-         'I   Iron Rush (30 focus)      •      O   Mountain Breaker (100)      •      Try J J I or J J O.'
+         'L + J   Timed counter      •      Double-tap away from your rival to roll backward.',
+         'I   Iron Rush (30) breaks weakened guards.      O   Mountain Breaker (100).      Try J J I.'
         ]:['Hold Down to duck under light attacks. Time your guard before impact to parry.',
-         ui.rig?'Double-tap away from your rival to roll twice. Skills cost 30 focus. Ultimates cost 100.':
+         ui.rig?'Double-tap away from your rival to roll back. Skills cost 30 focus. Ultimates cost 100.':
          'Chain light hits into a finisher. A skill costs 30 focus. An ultimate costs 100.',
-         ui.rig?roster[hero].name+' uses '+roster[hero].skill+' and '+roster[hero].ultimate+'.':'Nari lunges with Petal Step. Ren attacks from range with Echo Seal.',
+         ui.rig?'I   '+roster[hero].skill+'   •   '+roster[hero].special.help:'Nari lunges with Petal Step. Ren attacks from range with Echo Seal.',
          mode==='local'?'First to two rounds wins. Press Esc to pause.':'Solo also supports WASD and numpad 4 / 6 / 8 / 2. Press Esc to pause.'];
         help.forEach((s,i)=>text(s,640,421+i*35,20,white,'center',false,0,918));
         button('back','BACK',493,566,294,64,true);

@@ -122,7 +122,7 @@ function fighter(gltf,id,clip){
   function pose(p,t,ko,won,portrait,rival){
     motion?.reset();
     const a=p.attack,kind=a?.key,heavy=kind==='heavy',special=kind==='skill'||kind==='ult';
-    const ultimate=kind==='ult';
+    const ultimate=kind==='ult',skill=kind==='skill';
     const form=a?.form,sweep=form==='sweep',flying=form==='flying';
     const parrying=form==='intercept',lunging=form==='lunge'||id===1&&kind==='skill';
     const rising=form==='uppercut'||id===1&&kind==='ult';
@@ -130,7 +130,7 @@ function fighter(gltf,id,clip){
     const hurt=ko||!p.stun?0:sin(PI*.65*p.stun/p.stunMax)*(.14+.86*ease((p.stunMax-p.stun)/3));
     const breath=sin(t*.056+id),step=p.walk?sin(p.stride):0;
     const wind=a?ease(a.t/(a.m.wind*.62)):0;
-    const snap=ultimate?.76:.6;
+    const snap=ultimate?.76:skill?.69:.6;
     const release=a?ease((a.t-a.m.wind*snap)/(a.m.wind*(1-snap))):0;
     const recover=a?ease((a.t-a.m.wind-a.m.active)/(a.m.recovery*.88)):0;
     const strike=release*(1-recover),load=wind*(1-release);
@@ -149,14 +149,15 @@ function fighter(gltf,id,clip){
       motion?.apply(p,t,false,false,true);
       rollPose(p.roll);return;
     }
-    const gather=ultimate?load*(id===3?1:id===2?.25:.6):0;
+    const gather=ultimate?load*(id===3?1:id===2?.25:.6):skill?load*(id===3?1:.55):0;
+    const slip=skill&&id===3?load+.72*strike:0;
     const sink=sweep?chamber:parrying?wind*(1-recover):rising?load*.7:0;
     const stumble=p.reaction==='sweep'?hurt:0;
     const recoil=p.reaction==='uppercut'?.53:p.reaction==='roundhouse'?.42:.23;
     const hipTurn=(strike-load*.6)*twist*.43+(sweep?.39*strike:0);
     rotate(hips,0,hipTurn);
     rotate(spine,.08+low+duck*.53+run*.65+guard*.14+.012*breath-hurt*(recoil+.11)+strike*(kick?-.36:.23)+load*.11+
-      sink*.32+stumble*.64+(lunging?.34*strike:rising?-.44*strike:0),
+      slip*.50+sink*.32+stumble*.64+(lunging?.34*strike:rising?-.44*strike:0),
       -.22+twist*(strike*.58-load*.47),ko?.38:0);
     rotate(chest,ultimate?(id===3?.31*strike:-.16*load):0,
       -.10+step*.12+(ultimate&&id!==2?.4*(strike-load):0));
@@ -187,6 +188,20 @@ function fighter(gltf,id,clip){
         spread=mix(spread,.05,strike);
       }else if(kick||special&&id===2){
         pitch=mix(pitch,front?.97:-.98,strike);bend=mix(bend,.54,strike);
+      }
+      if(skill&&id===0&&!front){
+        pitch=mix(pitch,.56,load);bend=mix(bend,2.18,load);
+        pitch=mix(pitch,1.55,strike);bend=mix(bend,.43,strike);
+      }
+      if(skill&&id===2){
+        pitch=mix(pitch,front?.38:2.47,load);
+        pitch=mix(pitch,front?1.12:.88,strike);
+        bend=mix(bend,front?1.26:.22,strike);
+      }
+      if(skill&&id===3){
+        pitch=mix(pitch,front?.62:-1.21,load);
+        pitch=mix(pitch,front?-.82:1.71,strike);
+        bend=mix(bend,.27,strike);
       }
       if(ultimate&&id===0&&!front){
         pitch=mix(pitch,2.69,load);bend=mix(bend,.75,load);
@@ -255,12 +270,12 @@ function fighter(gltf,id,clip){
         knee=mix(knee,front?1.32:.22,strike);
         lift=mix(lift,front?1.17:-.75,strike);
       }
-      if(ultimate&&!kick){
+      if((ultimate||skill)&&!kick){
         lift=mix(lift,front?1.38:.68,gather);
         knee=mix(knee,1.92,gather);
         if(id===3||id===0){
-          lift=mix(lift,front?1.19:-.58,strike);
-          knee=mix(knee,front?1.39:.31,strike);
+          lift=mix(lift,front?1.19+.34*slip:-.58,strike);
+          knee=mix(knee,front?1.39+.59*slip:.31,strike);
         }
       }
       if(ko){lift=front?1.4:.8;knee=front?1.5:2.2;}
@@ -271,6 +286,14 @@ function fighter(gltf,id,clip){
     if(motion){
       const weight=motion.apply(p,t,ko,won,portrait);
       body.rotation.y=mix(body.rotation.y,1.45,weight);
+    }
+    // Coil low into Iron Rush and drive the rear shoulder through the cross.
+    if(skill&&id===1&&motion){
+      spine.rotateX(.32*load+.09*strike);
+      arms[0].thigh.rotateX(-.43*load);
+      arms[0].shin.rotateX(.77*load);
+      arms[1].thigh.rotateX(-.27*load);
+      arms[1].shin.rotateX(.68*load);
     }
     for(const {foot} of arms){
       foot.updateWorldMatrix(true,false);
@@ -290,7 +313,8 @@ function fighter(gltf,id,clip){
       weapon.position.copy(arms[1].hand.localToWorld(tmp.set(-.073,-.025,.006)));
       // Raise a resting blade into a vertical guard when fighters crowd each other.
       const close=rival?ease((225-rival.distance)/75)*(1-strike-load):0;
-      const stance=id===3?-.8+(ultimate?1.45:.9)*strike:
+      const stance=skill?(id===3?-.8+1.09*strike:.62-1.11*load-.48*strike):
+        id===3?-.8+(ultimate?1.45:.9)*strike:
         .62+1.54*load-(ultimate?1.14:.84)*strike+guard*.67;
       weapon.quaternion.setFromAxisAngle(new T.Vector3(0,0,1),mix(stance,id===3?-1.46:1.47,close));
       weapon.rotateY(.08);
