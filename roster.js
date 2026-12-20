@@ -1,0 +1,24 @@
+'use strict';
+// Loaded by the five-character build before a match is created.
+function installRoster(duel){
+  const profiles=[
+    ['Nari','Plum Blossom Sword Master','Petal Step','Thousand Petals','#ff5368','#ffc5c9',4.8],
+    ['Miro','Itto-Kami Successor','Iron Rush','Mountain Breaker','#528aff','#aed9ff',5.2],
+    ['Jizo','Ice Cultivator','Frost Pillar','Winter Palace','#44cbeb','#c6fcff',4.2],
+    ['Hikuto','Assassin Clan','Shadow Slip','Midnight Fang','#a176ff','#dfcaff',6.0],
+    ['Yuzo','Martial Arts Heiress','Rising Heel','Sky Lotus','#ff9e42','#ffe0a2',5.45]
+  ];
+  const m=duel.move;
+  duel.fighters.splice(0,2,...profiles.map(([name,style,skill,ultimate,color,glow,speed])=>
+    ({name,style,skill,ultimate,color,glow,speed})));
+  duel.moves.splice(1,1,
+    {light:m(7,4,15,149,55,15,4,19),heavy:m(16,6,21,166,150,25,14,46),
+     skill:m(13,7,21,165,127,24,13,188,30),ult:m(22,10,31,190,310,36,18,180,100)},
+    {light:m(10,5,17,164,57,16,6,16),heavy:m(22,7,27,216,132,24,10,18),
+     skill:m(19,7,26,373,98,30,6,9,30),ult:m(30,9,35,418,274,43,12,12,100)},
+    {light:m(6,3,14,140,43,14,3,26),heavy:m(15,5,23,170,112,20,9,62),
+     skill:m(11,6,24,156,104,20,8,249,30),ult:m(18,8,33,190,268,33,15,245,100)},
+    {light:m(8,4,16,160,51,16,5,24),heavy:m(18,6,22,187,135,25,13,45),
+     skill:m(15,8,22,177,117,24,10,141,30),ult:m(23,9,32,211,295,34,16,170,100)});
+}
+if(typeof module!=='undefined')module.exports=installRoster;

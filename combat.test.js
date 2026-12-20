@@ -91,3 +91,31 @@ test('both CPU fighters can finish a match on each level',()=>{
     assert.equal(g.phase,'over');assert.equal(g.winner,1);
   }
 });
+
+test('all five fighters support all pairings, round resets and move windows',()=>{
+  const duel=require('./combat.js');
+  const oldRoster=duel.fighters.slice(),oldMoves=duel.moves.slice();
+  try {
+    require('./roster.js')(duel);
+    assert.equal(duel.fighters.length,5);
+    for(let hero=0;hero<5;hero++)for(let opponent=0;opponent<5;opponent++){
+      if(hero===opponent)continue;
+      const game=create('local',hero,1,Math.random,opponent);
+      game.phase='fight';game.remaining=1;
+      step(game);run(game,126);
+      assert.deepEqual(game.p.map(p=>p.id),[hero,opponent]);
+      for(const [key,m] of Object.entries(moves[hero])){
+        const g=create('local',hero,1,Math.random,opponent);
+        g.phase='fight';g.p[0].meter=100;g.p[1].x=g.p[0].x+139;
+        step(g,{press:key});run(g,m.wind-1+g.freeze);
+        assert.equal(g.p[1].hp,1000);
+        step(g);
+        assert.equal(g.p[1].hp,1000-m.damage);
+        run(g,90);
+        assert.equal(g.p[1].hp,1000-m.damage);
+      }
+    }
+  }finally{
+    duel.fighters.splice(0,5,...oldRoster);duel.moves.splice(0,5,...oldMoves);
+  }
+});
