@@ -15,10 +15,12 @@
   }catch{} // Storage is optional for local files.
   const draw=createView($('arena'),layer,images);
   const inputs=[{},{}], buttons=$('buttons');
-  const keys=[
-    {KeyA:'left',KeyD:'right',KeyW:'jump',KeyJ:'light',KeyK:'heavy',KeyL:'guard',KeyU:'dash',KeyI:'skill',KeyO:'ult'},
-    {ArrowLeft:'left',ArrowRight:'right',ArrowUp:'jump',Digit1:'light',Digit2:'heavy',Digit3:'guard',Digit4:'dash',Digit5:'skill',Digit6:'ult'}
-  ];
+  const arrows={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'jump',ArrowDown:'duck'};
+  const wasd={KeyA:'left',KeyD:'right',KeyW:'jump',KeyS:'duck'};
+  const keypad={Numpad4:'left',Numpad6:'right',Numpad8:'jump',Numpad2:'duck'};
+  const p1={...arrows,KeyJ:'light',KeyK:'heavy',KeyL:'guard',KeyU:'dash',KeyI:'skill',KeyO:'ult'};
+  const p2={...wasd,Digit1:'light',Digit2:'heavy',Digit3:'guard',Digit4:'dash',Digit5:'skill',Digit6:'ult'};
+  const solo={...p1,...wasd,...keypad};
   const held=new Map();
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   ui.reduced=reduced;
@@ -75,7 +77,7 @@
     if(down){
       if(held.has(key))return;
       held.set(key,{side,action});
-      if(['left','right','guard'].includes(action))inputs[side][action]=true;
+      if(['left','right','guard','duck'].includes(action))inputs[side][action]=true;
       else inputs[side].press=action;
     }else{
       held.delete(key);
@@ -152,13 +154,13 @@
       }
       return;
     }
-    const code=ev.code.replace(/^Numpad/,'Digit');
-    keys.forEach((keysForPlayer,side)=>{
-      const action=keysForPlayer[code];
-      if(!action)return;
-      ev.preventDefault();
-      if(!ev.repeat)input(ev.code,side,action,true);
-    });
+    const local=ui.mode==='local';
+    const code=local?ev.code.replace(/^Numpad/,'Digit'):ev.code;
+    const side=local&&p2[code]?1:0;
+    const action=(local?(side?p2:p1):solo)[code];
+    if(!action)return;
+    ev.preventDefault();
+    if(!ev.repeat)input(ev.code,side,action,true);
   });
   document.addEventListener('keyup',ev=>{
     const info=held.get(ev.code);

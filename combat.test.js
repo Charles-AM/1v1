@@ -205,3 +205,37 @@ test('all arena choices render in both editions and cover the playfield on deskt
     }
   }
 });
+
+test('holding duck evades light attacks, plants the feet and releases into a jump',()=>{
+  const g=fight(1,139);
+  const [p,q]=g.p;
+  const x=q.x;
+  step(g,{press:'light'},{duck:true,left:true});
+  run(g,p.attack.m.total,{}, {duck:true,left:true});
+  assert.equal(q.duck,1);
+  assert.equal(q.hp,1000);
+  assert.equal(q.x,x);
+  run(g,4);
+  assert.equal(q.duck,0);
+  run(g,4,{}, {duck:true});
+  step(g,{}, {duck:true,press:'jump'});
+  assert(q.y>0);
+  assert.equal(q.duck,0);
+  run(g,5,{}, {duck:true});
+  assert.equal(q.duck,0);
+});
+
+test('ducking does not avoid a heavy, skill or ultimate, or protect a counterattack',()=>{
+  for(const key of ['heavy','skill','ult']){
+    const g=fight(0,140);
+    g.p[0].meter=100;
+    step(g,{press:key},{duck:true});
+    run(g,60,{}, {duck:true});
+    assert(g.p[1].hp<1000,key);
+  }
+  const g=fight();
+  run(g,4,{duck:true});
+  step(g,{duck:true,press:'light'});
+  assert.equal(g.p[0].duck,0);
+  assert.equal(g.p[0].attack.key,'light');
+});

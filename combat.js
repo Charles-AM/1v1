@@ -19,7 +19,7 @@ const Duel = (() => {
   ];
   function player(id,side){
     return {id,side,x:side?852:428,face:side?-1:1,y:0,vy:0,vx:0,walk:0,stride:0,
-      hp:1000,trail:1000,meter:35,guard:100,guardDelay:0,guarding:false,parry:0,
+      hp:1000,trail:1000,meter:35,guard:100,guardDelay:0,guarding:false,parry:0,duck:0,
       parryDelay:0,stun:0,stunMax:0,dash:0,dashDelay:0,dashDir:1,hit:0,
       attack:null,buffer:null,chain:0,combo:0,comboTime:0,notice:'',noticeTime:0};
   }
@@ -102,6 +102,8 @@ const Duel = (() => {
         begin(g,p,key);p.buffer=null;
       }
     }
+    // Lower into a dodge over four ticks. Committing to an action ends it.
+    p.duck=(p.y||p.attack||p.dash)?0:clamp(p.duck+(input.duck ? .25 : -.25),0,1);
     if(p.dash){
       p.x+=p.dashDir*(6+p.dash*.98);
       p.dash--;
@@ -119,6 +121,7 @@ const Duel = (() => {
       p.guarding=true;
     }else{
       p.guarding=false;p.parry=0;
+      if(input.duck&&!p.y)return;
       const dx=dir*fighters[p.id].speed*(p.y ? .82 : 1);
       p.walk=dir*p.face;p.x+=dx;p.stride+=dx*p.face/33;
     }
@@ -129,12 +132,13 @@ const Duel = (() => {
     const d=(q.x-p.x)*p.face;
     if(d < -22 || d>a.m.reach)return false;
     if(q.dash>=6 && q.dash<=10)return false;
+    if(q.duck>=.75 && a.key==='light')return false;
     const height=q.y-p.y;
     return height<=(a.key==='ult'?220:a.key==='heavy'?161:126) && height>=-147;
   }
   function stagger(p,frames){
     p.stun=p.stunMax=frames;
-    p.attack=null;p.dash=0;p.guarding=false;p.buffer=null;p.parry=0;
+    p.attack=null;p.dash=0;p.guarding=false;p.buffer=null;p.parry=0;p.duck=0;
   }
   function resolve(g,p,q,a){
     const {key,m}=a;

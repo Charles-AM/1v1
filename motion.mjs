@@ -31,7 +31,7 @@ export function miroMotion(clip,bones,rest){
     if(portrait){lastPlayer=null;return 0;}
     const a=p.attack;
     const lead=a?.key==='light'&&a.follow%2===0;
-    const enabled=!ko&&!won&&!p.stun&&!p.dash&&!p.guarding&&!p.y&&
+    const enabled=!ko&&!won&&!p.stun&&!p.dash&&!p.guarding&&!p.duck&&!p.y&&
       (lead||(!a&&!p.walk));
     if(p!==lastPlayer||t<lastTick)blend=enabled?1:0;
     else{

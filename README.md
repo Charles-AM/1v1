@@ -14,13 +14,16 @@ Choose an arena on fighter select in either edition. Sunset Terrace has drifting
 
 | Action | Player 1 | Player 2 |
 | --- | --- | --- |
-| Move | A / D | Left / Right |
-| Jump | W | Up |
+| Move | ← / → | A / D |
+| Jump | ↑ | W |
+| Duck (hold) | ↓ | S |
 | Light / heavy | J / K | 1 / 2 |
 | Guard / dash | L / U | 3 / 4 |
 | Skill / ultimate | I / O | 5 / 6 |
 | Pause | Esc | Esc |
 
+- In Training and VS CPU, Player 1 also supports WASD and numeric keypad 4 / 6 / 8 / 2 for left, right, jump and duck. In Local 2P, WASD and the number keys belong to Player 2.
+- Hold Down to duck under light attacks. Heavy attacks, skills and ultimates still connect. Release to stand or press Up to jump.
 - Time a guard within five simulation ticks of impact to parry. Holding it blocks damage but costs guard. Heavy and special attacks deal chip damage.
 - When a light attack connects, chain a second light or spend focus on a skill. Repeating the same light attack reduces damage after three. Attack recovery leaves you vulnerable after a miss.
 - Skills cost 30 focus. Petal Step closes gaps. Echo Seal reaches across the stage. At 100 focus use Thousand Petals or Void Breaker.
@@ -82,4 +85,4 @@ npm run build -- ..
 npm test
 ```
 
-Pick Miro as Player 1 and select Training. Walk into range with D, release it, then tap J once. Test a second J after contact for the procedural follow-up, or press K to switch to a kick.
+Pick Miro as Player 1 and select Training. Walk into range with Right, release it, then tap J once. Test a second J after contact for the procedural follow-up, or press K to switch to a kick.

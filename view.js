@@ -177,6 +177,7 @@ function createView(canvas,layer,images){
         const x=sx(p.x)+shake,y=camY-p.y*.89, f=roster[p.id],a=p.attack;
         ctx.save();ctx.translate(x,y);ctx.scale(p.face*zoom*(touch ? .88 : 1),zoom*(touch ? .88 : 1));
         if(p.guarding){
+          ctx.translate(0,68*p.duck);
           ctx.lineWidth=p.parry?7:4;ctx.strokeStyle=p.parry?white:f.glow;
           ctx.fillStyle=f.color+'29';ctx.beginPath();ctx.ellipse(48,-138,58,99,0,-1.49,1.49);
           ctx.fill();ctx.stroke();
@@ -270,8 +271,8 @@ function createView(canvas,layer,images){
       text('ROUND '+g.round,640,94,12,gold,'center',false);
       icon('pause',1232,'Pause',[[[-5,-9],[-5,9]],[[4,-9],[4,9]]]);
       if(!touch){
-        const guide=mode==='local'?'P1    A D W   /   J K L U I O               P2    ← → ↑   /   1 2 3 4 5 6':
-          'A D   MOVE       W   JUMP       J   LIGHT       K   HEAVY       L   GUARD       U   DASH       I   SKILL       O   ULT';
+        const guide=mode==='local'?'P1    ← → ↑ ↓   /   J K L U I O               P2    A D W S   /   1 2 3 4 5 6':
+          '← →  MOVE     ↑  JUMP     ↓  DUCK     J  LIGHT     K  HEAVY     L  GUARD     U  DASH     I  SKILL     O  ULT';
         text(guide,640,681,17,white,'center',false,0,1170);
       }
       const ultimate=g.p.find(p=>p.attack?.key==='ult' && p.attack.t<6);
@@ -321,16 +322,16 @@ function createView(canvas,layer,images){
       if(screen==='guide'){
         box(146,50,988,620,'#0b1022fa','#61728a',0);
         text('HOW TO PLAY',640,104,51,gold,'center',true,.12);
-        text('MOVE  /  JUMP',310,188,23);text('P1    A  D  /  W',636,188,22,white,'center',false);text('P2    ←  →  /  ↑',920,188,22,white,'center',false);
+        text('MOVE  /  JUMP  /  DUCK',310,188,22);text('P1    ←  →  /  ↑  /  ↓',636,188,22,white,'center',false);text('P2    A  D  /  W  /  S',920,188,22,white,'center',false);
         ['LIGHT   /   HEAVY','GUARD   /   DASH','SKILL   /   ULTIMATE'].forEach((s,i)=>{
           text(s,310,243+i*55,22);
           text(['J    /    K','L    /    U','I    /    O'][i],636,243+i*55,24,gold,'center',false);
           text(['1    /    2','3    /    4','5    /    6'][i],920,243+i*55,24,gold,'center',false);
         });
-        ['Time your guard just before impact to parry. Heavy strikes break a held guard.',
+        ['Hold Down to duck under light attacks. Time your guard before impact to parry.',
          'Chain light hits into a finisher. A skill costs 30 focus. An ultimate costs 100.',
          ui.rig?roster[hero].name+' uses '+roster[hero].skill+' and '+roster[hero].ultimate+'.':'Nari lunges with Petal Step. Ren attacks from range with Echo Seal.',
-         'First to two rounds wins. Press Esc to pause.'].forEach((s,i)=>text(s,640,421+i*35,20,white,'center',false,0,918));
+         mode==='local'?'First to two rounds wins. Press Esc to pause.':'Solo also supports WASD and numpad 4 / 6 / 8 / 2. Press Esc to pause.'].forEach((s,i)=>text(s,640,421+i*35,20,white,'center',false,0,918));
         button('back','BACK',493,566,294,64,true);
       }else{
         const over=screen==='over';

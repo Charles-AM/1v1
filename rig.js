@@ -83,15 +83,15 @@ function fighter(gltf,id,clip){
     const strike=release*(1-recover),load=wind*(1-release);
     const kick=(id===4&&(heavy||special||a?.follow===1))||(id===1&&heavy);
     const jab=kind==='light'&&a.follow%2===0&&id!==0&&id!==3;
-    const low=id===3?.18:0;
+    const low=id===3?.18:0,duck=ease(p.duck||0);
     const twist=kick?.18:jab?-.28:.64;
     body.rotation.y=portrait?.39:1.02;
     body.position.set(0,0,0);
     rotate(hips,0,(strike-load*.6)*twist*.43);
-    rotate(spine,.08+low+run*.65+guard*.14+.012*breath-hurt*.34+strike*(kick?-.36:.23)+load*.11,
+    rotate(spine,.08+low+duck*.53+run*.65+guard*.14+.012*breath-hurt*.34+strike*(kick?-.36:.23)+load*.11,
       -.22+twist*(strike*.58-load*.47),ko?.38:0);
     rotate(chest,0,-.10+step*.12);
-    rotate(head,.026-breath*.014+.15*guard-hurt*.23,portrait?-.15:.48-twist*(strike*.75-load*.6));
+    rotate(head,.026-breath*.014+.15*guard-hurt*.23-duck*.41,portrait?-.15:.48-twist*(strike*.75-load*.6));
     for(const strand of hair){
       rotate(strand,.027*breath+.085*(run+hurt)-.048*strike,.018*step);
     }
@@ -131,6 +131,8 @@ function fighter(gltf,id,clip){
       if(air){lift+=front?.62:.23;knee+=front?.72:1.04;}
       if(run){lift+=s*.34;knee+=front?.41:.12;}
       lift+=knee*.55+(jizo?.03:.15)*s*strike;
+      knee=mix(knee,2.1,duck);
+      lift=mix(lift,1.14+s*.48,duck);
       if(kick&&!front){
         lift=mix(lift,1.36,load);knee=mix(knee,1.75,load);
         lift=mix(lift,special?2.38:2.03,strike);knee=mix(knee,.10,strike);
