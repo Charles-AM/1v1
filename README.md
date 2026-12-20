@@ -75,14 +75,37 @@ Check out a previous checkpoint in a separate directory with `git worktree add .
 
 ### Miro motion playtest
 
-The five-fighter build optionally reads `Miro.motion.json` beside the VRM files. Without it, Miro uses the original procedural animation. Only his grounded idle and lead jab use the captured motion. The simulation controls forward travel, hit timing and recovery.
+Pick Miro as Player 1 in Training. He starts within jab range. Tap the keys in sequence. The first two punches must land to unlock a finisher. The guide highlights the selected technique and shows damage from the last hit.
 
-To recreate the local animation file, use the Mixamo default character and download Fighting Idle and Boxing (Boxing Leading Hand Jab) as binary FBX without skin, 60 fps, no keyframe reduction. Save them as `Fighting Idle.fbx` and `Boxing.fbx` in a private folder. Keep the source files and baked motion out of the public repository. From the project directory on macOS, run the following with the path to your animation folder. This example assumes the five VRMs live one level above the project.
+| Input | Technique |
+| --- | --- |
+| J, J, J | Jab, cross, rising uppercut. Launches the opponent. |
+| J, J, K | Jab, cross, roundhouse. Creates distance. |
+| K | Front kick |
+| Down + K | Low sweep. A jumping rival avoids it. |
+| Up then K | Flying kick |
+| Double-tap toward the opponent, then J | Lunging punch |
+| Hold L and tap J just before a close strike | Intercept and counter |
+| R / T in Miro Training | Reset positions / toggle dummy attacks |
+
+The five-fighter build optionally reads `Miro.motion.json` beside the VRM files. Miro uses captured motion for idle, jab, cross, uppercut and roundhouse. His counter reuses the cross. The other techniques use procedural poses. The simulation controls movement, contact and recovery. A build without the motion file uses procedural poses throughout.
+
+### Rebuilding the local motion file
+
+Download Mixamo clips on X Bot as binary FBX without skin at 60 fps, with no keyframe reduction. Keep these files, the VRMs and baked motion outside the public repository.
+
+| Motion | Local filename |
+| --- | --- |
+| Fighting Idle | `Fighting Idle.fbx` |
+| Boxing Leading Hand Jab | `Boxing.fbx` |
+| Short Jab Cross | `Jab Cross.fbx` |
+| Standing Left Uppercut Punch | `Uppercut.fbx` |
+| Roundhouse Kick With The Rear Foot | `Kicking.fbx` |
+
+From the project directory on macOS, replace the animation folder below with your private folder. This example assumes the five VRMs live one level above the project.
 
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python-exit-code 1 --python bake_miro.py -- ../Miro.vrm /path/to/animations ../Miro.motion.json
 npm run build -- ..
 npm test
 ```
-
-Pick Miro as Player 1 and select Training. Walk into range with Right, release it, then tap J once. Test a second J after contact for the procedural follow-up, or press K to switch to a kick.

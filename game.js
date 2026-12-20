@@ -78,7 +78,13 @@
       if(held.has(key))return;
       held.set(key,{side,action});
       if(['left','right','guard','duck'].includes(action))inputs[side][action]=true;
-      else inputs[side].press=action;
+      else{
+        const state=inputs[side];
+        if(Duel.fighters[ui.game.p[side].id].karate&&
+          ((action==='jump'&&state.press==='heavy')||(action==='heavy'&&state.press==='jump'))){
+          state.jumpWithKick=true;state.press='heavy';
+        }else state.press=action;
+      }
     }else{
       held.delete(key);
       if(![...held.values()].some(v=>v.side===side&&v.action===action))inputs[side][action]=false;
@@ -99,6 +105,12 @@
     if(id==='play'||id==='restart'){
       ui.game=Duel.create(ui.mode,ui.hero,ui.level,Math.random,ui.opponent);
       ui.sparks=[];ui.shake=0;change('fight');
+    }else if(id==='drill'){
+      ui.game.drill=!ui.game.drill;
+    }else if(id==='reset'){
+      const drill=ui.game.drill;
+      activate('restart');
+      ui.game.drill=drill;
     }else if(id==='pause'||id==='resume'||id==='menu'){
       change(id==='resume'?'fight':id);
     }else if(id==='help'||id==='guide'){
@@ -154,6 +166,10 @@
       }
       return;
     }
+    if(ui.mode==='practice'&&Duel.fighters[ui.hero].karate&&['KeyR','KeyT'].includes(ev.code)){
+      if(!ev.repeat)activate(ev.code==='KeyR'?'reset':'drill');
+      return;
+    }
     const local=ui.mode==='local';
     const code=local?ev.code.replace(/^Numpad/,'Digit'):ev.code;
     const side=local&&p2[code]?1:0;
@@ -192,6 +208,7 @@
       if(ui.screen==='fight'){
         Duel.step(ui.game,...inputs);
         inputs[0].press=inputs[1].press=null;
+        inputs[0].jumpWithKick=inputs[1].jumpWithKick=false;
         effects(ui.game);
         if(ui.game.phase==='over')change('over');
         dirty=true;

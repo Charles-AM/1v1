@@ -30,6 +30,9 @@ const Duel = (() => {
   }
   function reset(g){
     g.p=[player(g.hero,0),player(g.opponent,1)];
+    if(g.mode==='practice'&&fighters[g.hero].karate){
+      g.p[0].x=571;g.p[1].x=709;
+    }
     g.phase=g.mode==='practice'?'fight':'intro';
     g.delay=g.phase==='intro'?102:0;
     g.remaining=60*75;
@@ -128,6 +131,9 @@ const Duel = (() => {
     if(!p.attack&&!p.dash){
       p.face=q.x>=p.x?1:-1;
       const key=p.buffer?.key;
+      if(karate&&key==='heavy'&&input.jumpWithKick&&!p.y){
+        p.vy=17.5;p.y=1;
+      }
       if(key==='dash' && !p.dashDelay && !p.y){
         p.dash=12;p.dashDir=dir||p.face;p.dashDelay=41;
         p.guarding=false;p.buffer=null;event(g,'dash',p);
@@ -222,6 +228,9 @@ const Duel = (() => {
     if(blocked){notice(q,'GUARD BREAK');q.guard=45;}
     else if(counter)notice(p,'COUNTER');
     p.combo++;p.comboTime=m.stun+9;
+    if(g.mode==='practice'&&!p.side){
+      g.lastHit={form:a.form||a.key,damage,follow:a.follow,tick:g.tick};
+    }
     stagger(q,blocked?44:m.stun);
     q.reaction=a.form;
     g.freeze=key==='ult'?12:key==='light'?4:7;
@@ -301,7 +310,8 @@ const Duel = (() => {
       return;
     }
     const [a,b]=g.p;
-    const bot=g.mode==='cpu'?cpu(g):g.mode==='practice'?{}:right;
+    const drill=g.drill&&g.tick%110===30&&!b.stun&&!b.attack;
+    const bot=g.mode==='cpu'?cpu(g):g.mode==='practice'?(drill?{press:'light'}:{}):right;
     control(g,a,b,left);control(g,b,a,bot);
     separate(a,b);
     const hits=[contacts(a,b),contacts(b,a)], attacks=[a.attack,b.attack];

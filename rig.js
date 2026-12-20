@@ -74,6 +74,9 @@ function fighter(gltf,id,clip){
   function pose(p,t,ko,won,portrait){
     motion?.reset();
     const a=p.attack,kind=a?.key,heavy=kind==='heavy',special=kind==='skill'||kind==='ult';
+    const form=a?.form,sweep=form==='sweep',flying=form==='flying';
+    const parrying=form==='intercept',lunging=form==='lunge'||id===1&&kind==='skill';
+    const rising=form==='uppercut'||id===1&&kind==='ult';
     const guard=p.guarding?1:0,run=p.dash?1:0,air=p.y>0;
     const hurt=ko||!p.stun?0:sin(PI*.65*p.stun/p.stunMax);
     const breath=sin(t*.056+id),step=p.walk?sin(p.stride):0;
@@ -86,17 +89,21 @@ function fighter(gltf,id,clip){
     // tracking the opponent in the arena plane as the hip turns.
     const chamber=kick?wind*(1-ease((recover-.36)/.64)):0;
     const extension=kick?release*(1-ease(recover/.55)):0;
-    const jab=kind==='light'&&a.follow%2===0&&id!==0&&id!==3;
+    const jab=kind==='light'&&a.follow%2===0&&id!==0&&id!==3&&!lunging&&form!=='riposte';
     const low=id===3?.18:0,duck=ease(p.duck||0);
     const twist=kick?.18:jab?-.28:.64;
     body.rotation.y=portrait?.39:1.02;
     body.position.set(0,0,0);
-    const hipTurn=(strike-load*.6)*twist*.43;
+    const sink=sweep?chamber:parrying?wind*(1-recover):rising?load*.7:0;
+    const stumble=p.reaction==='sweep'?hurt:0;
+    const recoil=p.reaction==='uppercut'?.53:p.reaction==='roundhouse'?.42:.23;
+    const hipTurn=(strike-load*.6)*twist*.43+(sweep?.39*strike:0);
     rotate(hips,0,hipTurn);
-    rotate(spine,.08+low+duck*.53+run*.65+guard*.14+.012*breath-hurt*.34+strike*(kick?-.36:.23)+load*.11,
+    rotate(spine,.08+low+duck*.53+run*.65+guard*.14+.012*breath-hurt*(recoil+.11)+strike*(kick?-.36:.23)+load*.11+
+      sink*.32+stumble*.64+(lunging?.34*strike:rising?-.44*strike:0),
       -.22+twist*(strike*.58-load*.47),ko?.38:0);
     rotate(chest,0,-.10+step*.12);
-    rotate(head,.026-breath*.014+.15*guard-hurt*.23-duck*.41,portrait?-.15:.48-twist*(strike*.75-load*.6));
+    rotate(head,.026-breath*.014+.15*guard-hurt*recoil-duck*.41-sink*.3,portrait?-.15:.48-twist*(strike*.75-load*.6));
     for(const strand of hair){
       rotate(strand,.027*breath+.085*(run+hurt)-.048*strike,.018*step);
     }
@@ -128,6 +135,15 @@ function fighter(gltf,id,clip){
         pitch=ko?.12:won&&front?2.63:-.78;
         bend=won?.37:.51;spread=.38;
       }
+      if(parrying){
+        pitch=front?1.36:.96;bend=front?1.18:2.08;yaw=front?.61:.81;
+      }
+      if(rising&&attacking){
+        pitch=mix(pitch,2.02,strike);bend=mix(bend,1.14,strike);
+      }
+      if(id===1&&kick&&front){
+        pitch=mix(pitch,1.08,chamber);bend=mix(bend,1.87,chamber);
+      }
       arm.rotation.set(-pitch,yaw,-s*(PI/2-spread),'YXZ');
       elbow.rotation.set(0,-s*bend,0);
       hand.rotation.set(0,0,0);
@@ -151,10 +167,26 @@ function fighter(gltf,id,clip){
           knee=mix(knee,mix(1.97,.16,extension),chamber);
         }
       }
+      if(sweep||stumble||parrying||rising){
+        const fold=stumble||sink;
+        lift=mix(lift,front?1.36:.79,fold);knee=mix(knee,2.14,fold);
+        if(sweep&&!front){
+          legYaw=mix(legYaw,1.65-body.rotation.y-hipTurn,chamber);
+          lift=mix(lift,1.32,extension);knee=mix(knee,.18,extension);
+        }
+      }
+      if(flying){
+        lift=mix(lift,front?.76:1.49,extension);
+        knee=mix(knee,front?1.85:.15,extension);
+      }
+      if(lunging){
+        knee=mix(knee,front?1.32:.22,strike);
+        lift=mix(lift,front?1.17:-.75,strike);
+      }
       if(ko){lift=front?1.4:.8;knee=front?1.5:2.2;}
       rotate(thigh,-lift,legYaw,spreadLeg);
       rotate(shin,knee);
-      rotate(foot,lift-knee+(air?.36:0)-(front?0:.64*extension));
+      rotate(foot,lift-knee+(air?.36:0)-(front?0:(sweep?.15:.64)*extension));
     }
     if(motion){
       const weight=motion.apply(p,t,ko,won,portrait);

@@ -270,7 +270,26 @@ function createView(canvas,layer,images){
       text(mode==='practice'?'∞':String(Math.ceil(g.remaining/60)).padStart(2,'0'),640,58,51);
       text('ROUND '+g.round,640,94,12,gold,'center',false);
       icon('pause',1232,'Pause',[[[-5,-9],[-5,9]],[[4,-9],[4,9]]]);
-      if(!touch){
+      if(mode==='practice'&&roster[hero].karate&&!touch){
+        const hit=g.lastHit&&g.tick-g.lastHit.tick<110?g.lastHit:null;
+        const names={uppercut:'Rising fist',roundhouse:'Roundhouse',sweep:'Leg sweep',
+          flying:'Flying kick',lunge:'Lunge',front:'Front kick',riposte:'Counter',skill:'Iron Rush',ult:'Mountain Breaker'};
+        box(40,627,1200,77,'#090e20ef','#5b6588',13);
+        text('ITTO-KAMI',72,650,22,gold,'left',true,.09);
+        text(hit?(names[hit.form]||hit.form).toUpperCase()+'    +'+hit.damage+' DMG':'LAND A STRIKE',72,679,16,white,'left',false,0,223);
+        const paths=[['J   J   J','UPPERCUT'],['J   J   K','ROUNDHOUSE'],['↓ + K','SWEEP'],['↑ + K','FLYING KICK'],['→ → J','LUNGE'],['L + J','COUNTER']];
+        paths.forEach(([keys,label],i)=>{
+          const x=356+117*i;
+          const lit=hit&&(['uppercut','roundhouse','sweep','flying','lunge','riposte'][i]===hit.form||
+            i<2&&['jab','cross'].includes(hit.form));
+          text(i===4&&a.face<0?'← ← J':keys,x,651,20,lit?gold:white,'center',false);
+          text(label,x,678,13,lit?gold:'#b1bfdc','center',false);
+        });
+        const reset=link('reset',1005,630,216,33,'Reset training positions');
+        const drill=link('drill',1005,664,216,35,'Toggle dummy attacks');
+        text('R    RESET',1112,650,16,reset?white:gold,'center',false);
+        text('T    DUMMY  /  '+(g.drill?'ATTACK':'IDLE'),1112,680,15,drill||g.drill?gold:white,'center',false);
+      }else if(!touch){
         const guide=mode==='local'?'P1    ← → ↑ ↓   /   J K L U I O               P2    A D W S   /   1 2 3 4 5 6':
           '← →  MOVE     ↑  JUMP     ↓  DUCK     J  LIGHT     K  HEAVY     L  GUARD     U  DASH     I  SKILL     O  ULT';
         text(guide,640,681,17,white,'center',false,0,1170);
@@ -328,10 +347,16 @@ function createView(canvas,layer,images){
           text(['J    /    K','L    /    U','I    /    O'][i],636,243+i*55,24,gold,'center',false);
           text(['1    /    2','3    /    4','5    /    6'][i],920,243+i*55,24,gold,'center',false);
         });
-        ['Hold Down to duck under light attacks. Time your guard before impact to parry.',
+        const help=roster[hero].karate?[
+         'J J J   Rising uppercut      •      J J K   Roundhouse      •      K   Front kick',
+         'Down + K   Sweep      •      Jump + K   Flying kick      •      Double-tap forward + J   Lunge',
+         'Hold L and tap J just before a close strike to counter. A missed counter leaves you open.',
+         mode==='practice'?'R resets positions. T toggles dummy attacks.':'Iron Rush uses 30 focus. Mountain Breaker uses 100. Press Esc to pause.'
+        ]:['Hold Down to duck under light attacks. Time your guard before impact to parry.',
          'Chain light hits into a finisher. A skill costs 30 focus. An ultimate costs 100.',
          ui.rig?roster[hero].name+' uses '+roster[hero].skill+' and '+roster[hero].ultimate+'.':'Nari lunges with Petal Step. Ren attacks from range with Echo Seal.',
-         mode==='local'?'First to two rounds wins. Press Esc to pause.':'Solo also supports WASD and numpad 4 / 6 / 8 / 2. Press Esc to pause.'].forEach((s,i)=>text(s,640,421+i*35,20,white,'center',false,0,918));
+         mode==='local'?'First to two rounds wins. Press Esc to pause.':'Solo also supports WASD and numpad 4 / 6 / 8 / 2. Press Esc to pause.'];
+        help.forEach((s,i)=>text(s,640,421+i*35,20,white,'center',false,0,918));
         button('back','BACK',493,566,294,64,true);
       }else{
         const over=screen==='over';

@@ -33,6 +33,12 @@ async function full(){
     const clip=JSON.parse(fs.readFileSync(motion,'utf8'));
     assert(clip.bones.length===20 && clip.idle.length>24 && clip.impact>=0 && clip.impact<clip.jab.length);
     assert([...clip.idle,...clip.jab].every(frame=>frame.length===80 && frame.every(Number.isFinite)));
+    for(const key of ['cross','uppercut','roundhouse']){
+      if(!clip[key])continue;
+      const {frames,impact}=clip[key];
+      assert(impact>0&&impact<frames.length-1&&frames.every(f=>f.length===80&&f.every(Number.isFinite)));
+      console.log('Miro:',key,frames.length,'frames');
+    }
     models.find(model=>model.name==='Miro').motion=clip;
     console.log('Miro: custom idle and jab enabled');
   }

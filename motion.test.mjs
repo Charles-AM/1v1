@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Quaternion} from 'three';
-import {miroMotion,jabSample} from './motion.mjs';
+import {miroMotion,jabSample,strikeSample} from './motion.mjs';
 import duel from './combat.js';
 import install from './roster.js';
 
@@ -107,4 +107,31 @@ test('Itto-Kami intercept punishes a timed strike and leaves a whiff vulnerable'
     assert.equal(g.p[0].hp===1000,timed);
     assert.equal(g.p[1].hp<1000,timed);
   }
+});
+
+test('captured strikes peak at contact and return to guard before control resumes',()=>{
+  const take={impact:17,frames:Array(54)};
+  for(const form of ['cross','uppercut','roundhouse']){
+    const m=duel.fighters[1].karate[form];
+    for(let t=0;t<=m.total;t++){
+      const sample=strikeSample(take,{form,m,t});
+      assert(sample.frame>=0&&sample.frame<take.frames.length);
+      assert(sample.weight>=0&&sample.weight<=1);
+      if(t<m.wind+1)assert(sample.frame<take.impact);
+      if(t===m.wind+1)assert.deepEqual(sample,{frame:take.impact,weight:1});
+      if(t===m.total)assert.equal(sample.weight,0);
+    }
+  }
+});
+
+test('Miro starts close enough to counter the training dummy on its first attack',()=>{
+  const g=duel.create('practice',1);
+  g.drill=true;
+  let countered=false;
+  for(let i=0;i<70;i++){
+    duel.step(g,i===34?{guard:true,press:'light'}:{});
+    if(g.p[0].attack?.form==='riposte'&&g.events.some(e=>e.type==='hit'))countered=true;
+  }
+  assert(countered);
+  assert.equal(g.p[0].hp,1000);
 });

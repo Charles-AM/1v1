@@ -153,7 +153,7 @@ test('every move renders through the active window and ultimate intro',()=>{
   const rig={begin:noop,render:noop,fight:()=>[350,320],faces:game.fighters.map(()=>({width:320,height:320}))};
   for(const id of game.fighters.keys()){
     const g=game.create('practice',id);
-    const ui={game:g,rig,screen:'fight',mode:'practice',shake:0,sparks:[]};
+    const ui={game:g,hero:id,rig,screen:'fight',mode:'practice',shake:0,sparks:[]};
     for(const [key,m] of Object.entries(game.moves[id])){
       for(const t of [0,m.wind,m.wind+m.active,m.total]){
         g.p[0].attack={key,m,t};
