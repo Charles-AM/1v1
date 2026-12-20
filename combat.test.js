@@ -142,7 +142,7 @@ test('Jizo controls distance, Yuzo launches and Hikuto closes a gap',()=>{
 test('every move renders through the active window and ultimate intro',()=>{
   const fs=require('node:fs'),vm=require('node:vm');
   const context=vm.createContext({window:{loadFighters:true}});
-  for(const name of ['combat','roster','selection','view']){
+  for(const name of ['combat','roster','selection','ultimate','view']){
     vm.runInContext(fs.readFileSync(__dirname+'/'+name+'.js','utf8'),context);
   }
   const game=vm.runInContext('installRoster(Duel); Duel',context);
@@ -168,7 +168,7 @@ test('all arena choices render in both editions and cover the playfield on deskt
   for(const full of [false,true]){
     const context=vm.createContext({window:{loadFighters:full},Mesh:{renderer:()=>({clear:noop,view:noop,finish:noop})},
       Models:{draw:()=>[0,0]}});
-    for(const name of ['combat','roster','selection','view']){
+    for(const name of ['combat','roster','selection','ultimate','view']){
       vm.runInContext(fs.readFileSync(__dirname+'/'+name+'.js','utf8'),context);
     }
     const game=vm.runInContext(full?'installRoster(Duel); Duel':'Duel',context);
@@ -238,4 +238,35 @@ test('ducking does not avoid a heavy, skill or ultimate, or protect a counteratt
   step(g,{duck:true,press:'light'});
   assert.equal(g.p[0].duck,0);
   assert.equal(g.p[0].attack.key,'light');
+});
+
+test('ultimate artwork renders across charge, impact and recovery with reduced motion support',()=>{
+  const fs=require('node:fs'),vm=require('node:vm');
+  const ctx=vm.createContext({});
+  for(const file of ['combat','roster','ultimate']){
+    vm.runInContext(fs.readFileSync(__dirname+'/'+file+'.js','utf8'),ctx);
+  }
+  const duel=vm.runInContext('installRoster(Duel); Duel',ctx);
+  const finite=(...args)=>args.flat(2).forEach(v=>{if(typeof v==='number')assert(Number.isFinite(v));});
+  const gradient=()=>({addColorStop:finite});
+  const pen=new Proxy({createLinearGradient:gradient,createRadialGradient:gradient},{get:(o,key)=>o[key]??finite});
+  for(const id of duel.fighters.keys()){
+    const g=duel.create('practice',id);
+    let sawHit=false,zoomed=false;
+    for(let i=0;i<130;i++){
+      duel.step(g,i===0?{press:'ult'}:{});
+      for(const reduced of [true,false]){
+        const frame=ctx.ultimateFrame(g,reduced);
+        if(!frame)continue;
+        if(reduced){assert.equal(frame.zoom,0);assert.equal(frame.shake,0);}
+        else if(frame.hit&&frame.zoom>.2)zoomed=true;
+        if(frame.hit)sawHit=true;
+        const fx=ctx.ultimateArt(pen,frame,{path:finite,text:finite,roster:duel.fighters,
+          sx:x=>x,camY:581,zoom:1.2+frame.zoom,shake:frame.shake});
+        fx.backdrop();fx.foreground([[600,350],[700,350]]);fx.title({width:320,height:320});
+      }
+    }
+    assert(sawHit&&zoomed);
+    assert.equal(ctx.ultimateFrame(g,false),null);
+  }
 });

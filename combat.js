@@ -36,7 +36,7 @@ const Duel = (() => {
     g.phase=g.mode==='practice'?'fight':'intro';
     g.delay=g.phase==='intro'?102:0;
     g.remaining=60*75;
-    g.freeze=0;
+    g.freeze=0;g.ultimateHit=null;
     g.winner=-1;
     g.events=[];
     g.brain={wait:25,input:{},rest:0};
@@ -256,7 +256,8 @@ const Duel = (() => {
     a.contactDistance=Math.abs(q.x-p.x);
     const height={jab:192,cross:215,uppercut:244,roundhouse:174,sweep:36,front:193,
       flying:74,lunge:172,riposte:215}[a.form]??(fighters[p.id].karate?(key==='ult'?244:215):145);
-    const impact={key,x:q.x-p.face*(q.guarding?46:24),y:clamp(p.y+height,q.y+26,q.y+250)};
+    const y=key==='ult'&&p.id===4?221:height;
+    const impact={key,x:q.x-p.face*(q.guarding?46:24),y:clamp(p.y+y,q.y+26,q.y+250)};
     if(q.attack?.form==='intercept'&&q.attack.t<q.attack.m.wind&&
        (key==='light'||key==='heavy')&&Math.abs(q.x-p.x)<=170){
       stagger(p,23);
@@ -305,6 +306,13 @@ const Duel = (() => {
     stagger(q,blocked?44:m.stun);
     q.reaction=fighters[p.id].karate&&key==='ult'?'uppercut':a.form;
     g.freeze=key==='ult'?12:key==='light'?4:7;
+    // Only confirmed ultimates get the cinematic hit. A guard break counts,
+    // but a parry, normal block or miss never triggers the finishing effect.
+    if(key==='ult'&&fighters[p.id].training){
+      g.ultimateHit={side:p.side,id:p.id,face:p.face,x:impact.x,y:impact.y,
+        age:0,damage,ground:q.y};
+      g.freeze=15;
+    }
     event(g,'hit',p,{...impact,damage});
   }
   function cpu(g){
@@ -372,6 +380,7 @@ const Duel = (() => {
   function step(g,left={},right={}){
     g.events=[];
     if(g.phase==='over')return;
+    if(g.ultimateHit&&++g.ultimateHit.age>=44)g.ultimateHit=null;
     if(g.freeze){
       for(const [i,input] of [left,right].entries())if(input.press)queue(g.p[i],input.press,10);
       g.freeze--;return;

@@ -42,7 +42,7 @@ async function full(){
     models.find(model=>model.name==='Miro').motion=clip;
     console.log('Miro: custom idle and jab enabled');
   }
-  const extra=[read('roster.js'),read('selection.js'),'window.arcAssets='+JSON.stringify(models)+';',bundle].join('\n');
+  const extra=[read('roster.js'),read('selection.js'),read('ultimate.js'),'window.arcAssets='+JSON.stringify(models)+';',bundle].join('\n');
   const license=read('node_modules/three/LICENSE');
   const content=page.replace('a two-fighter martial arts duel','a five-fighter martial arts duel')
     .replace('Nari versus Ren','Arc Clash fighter select')

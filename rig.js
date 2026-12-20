@@ -122,6 +122,7 @@ function fighter(gltf,id,clip){
   function pose(p,t,ko,won,portrait,rival){
     motion?.reset();
     const a=p.attack,kind=a?.key,heavy=kind==='heavy',special=kind==='skill'||kind==='ult';
+    const ultimate=kind==='ult';
     const form=a?.form,sweep=form==='sweep',flying=form==='flying';
     const parrying=form==='intercept',lunging=form==='lunge'||id===1&&kind==='skill';
     const rising=form==='uppercut'||id===1&&kind==='ult';
@@ -129,7 +130,8 @@ function fighter(gltf,id,clip){
     const hurt=ko||!p.stun?0:sin(PI*.65*p.stun/p.stunMax)*(.14+.86*ease((p.stunMax-p.stun)/3));
     const breath=sin(t*.056+id),step=p.walk?sin(p.stride):0;
     const wind=a?ease(a.t/(a.m.wind*.62)):0;
-    const release=a?ease((a.t-a.m.wind*.6)/(a.m.wind*.4)):0;
+    const snap=ultimate?.76:.6;
+    const release=a?ease((a.t-a.m.wind*snap)/(a.m.wind*(1-snap))):0;
     const recover=a?ease((a.t-a.m.wind-a.m.active)/(a.m.recovery*.88)):0;
     const strike=release*(1-recover),load=wind*(1-release);
     const kick=!!a?.kickGap;
@@ -147,6 +149,7 @@ function fighter(gltf,id,clip){
       motion?.apply(p,t,false,false,true);
       rollPose(p.roll);return;
     }
+    const gather=ultimate?load*(id===3?1:id===2?.25:.6):0;
     const sink=sweep?chamber:parrying?wind*(1-recover):rising?load*.7:0;
     const stumble=p.reaction==='sweep'?hurt:0;
     const recoil=p.reaction==='uppercut'?.53:p.reaction==='roundhouse'?.42:.23;
@@ -155,7 +158,8 @@ function fighter(gltf,id,clip){
     rotate(spine,.08+low+duck*.53+run*.65+guard*.14+.012*breath-hurt*(recoil+.11)+strike*(kick?-.36:.23)+load*.11+
       sink*.32+stumble*.64+(lunging?.34*strike:rising?-.44*strike:0),
       -.22+twist*(strike*.58-load*.47),ko?.38:0);
-    rotate(chest,0,-.10+step*.12);
+    rotate(chest,ultimate?(id===3?.31*strike:-.16*load):0,
+      -.10+step*.12+(ultimate&&id!==2?.4*(strike-load):0));
     rotate(head,.026-breath*.014+.15*guard-hurt*recoil-duck*.41-sink*.3,portrait?-.15:.48-twist*(strike*.75-load*.6));
     for(const strand of hair){
       rotate(strand,.027*breath+.085*(run+hurt)-.048*strike,.018*step);
@@ -183,6 +187,19 @@ function fighter(gltf,id,clip){
         spread=mix(spread,.05,strike);
       }else if(kick||special&&id===2){
         pitch=mix(pitch,front?.97:-.98,strike);bend=mix(bend,.54,strike);
+      }
+      if(ultimate&&id===0&&!front){
+        pitch=mix(pitch,2.69,load);bend=mix(bend,.75,load);
+        pitch=mix(pitch,1.39,strike);bend=mix(bend,.47,strike);
+      }
+      if(ultimate&&id===2){
+        pitch=mix(pitch,2.31+(.25*s),load);bend=mix(bend,.86,load);
+        pitch=mix(pitch,1.35+.18*s,strike);bend=mix(bend,.23,strike);
+        spread=mix(spread,.17,load+strike);
+      }
+      if(ultimate&&id===3){
+        pitch=mix(pitch,front?1.17:-1.02,load);
+        pitch=mix(pitch,front?-.91:1.66,strike);bend=mix(bend,.16,strike);
       }
       if(run||hurt||ko||won){
         pitch=ko?.12:won&&front?2.63:-.78;
@@ -238,6 +255,14 @@ function fighter(gltf,id,clip){
         knee=mix(knee,front?1.32:.22,strike);
         lift=mix(lift,front?1.17:-.75,strike);
       }
+      if(ultimate&&!kick){
+        lift=mix(lift,front?1.38:.68,gather);
+        knee=mix(knee,1.92,gather);
+        if(id===3||id===0){
+          lift=mix(lift,front?1.19:-.58,strike);
+          knee=mix(knee,front?1.39:.31,strike);
+        }
+      }
       if(ko){lift=front?1.4:.8;knee=front?1.5:2.2;}
       rotate(thigh,-lift,legYaw,spreadLeg);
       rotate(shin,knee);
@@ -265,7 +290,8 @@ function fighter(gltf,id,clip){
       weapon.position.copy(arms[1].hand.localToWorld(tmp.set(-.073,-.025,.006)));
       // Raise a resting blade into a vertical guard when fighters crowd each other.
       const close=rival?ease((225-rival.distance)/75)*(1-strike-load):0;
-      const stance=id===3?-.8+.9*strike:.62+1.54*load-.84*strike+guard*.67;
+      const stance=id===3?-.8+(ultimate?1.45:.9)*strike:
+        .62+1.54*load-(ultimate?1.14:.84)*strike+guard*.67;
       weapon.quaternion.setFromAxisAngle(new T.Vector3(0,0,1),mix(stance,id===3?-1.46:1.47,close));
       weapon.rotateY(.08);
     }

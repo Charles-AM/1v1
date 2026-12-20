@@ -324,3 +324,30 @@ test('the tucked phase evades a basic strike but sweeps and skills interrupt it'
     assert.equal(!!p.roll,dodged);
   }
 });
+
+test('ultimate impact runs once on a confirmed hit and expires independently of hit-stop',()=>{
+  for(const id of duel.fighters.keys())for(const face of [1,-1]){
+    for(const result of ['hit','break','block','miss','parry']){
+      const g=duel.create('local',id),[p,q]=g.p;
+      g.phase='fight';p.meter=100;p.face=face;p.x=face===1?250:1030;
+      q.x=p.x+face*(result==='miss'?770:154);
+      if(result==='break')q.guard=30;
+      let count=0;
+      for(let i=0;i<150;i++){
+        const guard=result==='block'||result==='break'||
+          (result==='parry'&&p.attack?.t>=duel.moves[id].ult.wind-1);
+        duel.step(g,i===0?{press:'ult'}:{},{guard});
+        if(g.ultimateHit){
+          const fx=g.ultimateHit;
+          assert.equal(fx.id,id);assert.equal(fx.face,face);
+          assert.equal(fx.age,count++);
+          assert.equal(fx.damage,duel.moves[id].ult.damage);
+          if(fx.age<15)assert(g.freeze>0);
+        }
+      }
+      assert.equal(count,['hit','break'].includes(result)?44:0,id+' '+result);
+      assert.equal(g.ultimateHit,null);
+      if(result==='parry'||result==='miss')assert.equal(q.hp,1000);
+    }
+  }
+});

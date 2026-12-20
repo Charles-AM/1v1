@@ -132,13 +132,15 @@ function createView(canvas,layer,images){
       text('HOW TO PLAY',333,621,18,controls?gold:'#e4e4f2','center',false);
     }else{
       const [a,b]=g.p;
-      const zoom=1+Math.max(0,1-Math.abs(a.x-b.x)/640)*.25;
+      const film=ui.rig&&ultimateFrame(g,ui.reduced);
+      const zoom=1+Math.max(0,1-Math.abs(a.x-b.x)/640)*.25+(film?.zoom||0);
       const mid=Duel.clamp((a.x+b.x)/2,640/zoom,1280-640/zoom);
       const origin=(640-mid)*.28;
-      const shake=ui.shake;
+      const shake=ui.shake+(film?.shake||0);
       const sx=x=>640+(x-mid)*zoom;
       const ground=touch?548:581;
       const camY=ground+shake*.5;
+      const art=film&&ultimateArt(ctx,film,{path,text,roster,sx,camY,zoom,shake,touch});
       const background=images[stage.id];
       const left=-60+origin+shake;
       if(stage.id==='terrace'){
@@ -153,12 +155,13 @@ function createView(canvas,layer,images){
         ctx.drawImage(background,0,split,sw,sh-split,x,top+skyHeight,w,H-top-skyHeight);
       }
       weather(g.tick);
+      art?.backdrop();
       if(mesh)mesh.clear();
       else ui.rig.begin(stage);
       const hands=[];
       for(const p of g.p){
         const x=sx(p.x)+shake,y=camY-p.y*.89;
-        const ko=g.phase!=='fight'&&g.winner!==-1&&g.winner!==p.side;
+        const ko=g.phase!=='fight'&&!film?.hit&&g.winner!==-1&&g.winner!==p.side;
         const size=zoom*(p.id?1.035:1)*(touch ? .88 : 1);
         ctx.save();ctx.translate(x,camY+3);ctx.scale(1,.137);
         let shadow=ctx.createRadialGradient(0,0,0,0,0,117*size);
@@ -169,7 +172,7 @@ function createView(canvas,layer,images){
           const gap=(q.x-p.x)*p.face;
           const rival={distance:Math.min(gap,p.attack?.contactDistance??Infinity)*zoom/scale,elevation:(q.y-p.y)*.89/scale,
             height:([278,296,304,286,273][q.id]||285)-q.duck*74,guarding:q.guarding};
-          hands.push(ui.rig.fight(p,x,y,scale,g.tick,ko,g.winner===p.side,false,rival));
+          hands.push(ui.rig.fight(p,x,y,scale,g.tick,ko,!film?.hit&&g.winner===p.side,false,rival));
           continue;
         }
         mesh.view(x,y,size,p.face,(x-640)*.00013*p.face+.04*sin(g.tick*.032),p.hit>6);
@@ -189,6 +192,7 @@ function createView(canvas,layer,images){
         if(p.dash)for(let j=0;j<7;j++)path([[-134-j*9,-45-j*22],[0,-48-j*22]],null,f.glow,1.8);
         ctx.restore();
         if(a){
+          if(ui.rig&&a.key==='ult')continue;
           const [hx,hy]=hands[p.side];
           const power=a.key==='skill'||a.key==='ult';
           const active=a.t>=a.m.wind-2 && a.t<=a.m.wind+a.m.active+3;
@@ -236,6 +240,7 @@ function createView(canvas,layer,images){
           }
         }
       }
+      art?.foreground(hands);
       for(const s of ui.sparks){
         const source=g.p[s.source],move=source?.attack;
         // Anchor a burst once to the rendered limb, including zoom and jump height.
@@ -324,19 +329,19 @@ function createView(canvas,layer,images){
         text(guide,640,681,17,white,'center',false,0,1170);
       }
       const ultimate=g.p.find(p=>p.attack?.key==='ult' && p.attack.t<6);
-      if(ultimate && g.phase==='fight'){
-        const id=ultimate.id,f=roster[id],art=ui.rig?ui.rig.faces[id]:images.rivals;
+      if(art&&g.phase==='fight')art.title(ui.rig.faces[film.p.id]);
+      if(!ui.rig&&ultimate && g.phase==='fight'){
+        const id=ultimate.id,f=roster[id],art=images.rivals;
         const band=[[0,253],[1280,169],[1280,345],[0,429]];
         ctx.save();
         path(band,dark,f.color,8);ctx.clip();
         const srcW=art.width*.36,srcH=art.height*.24;
-        if(ui.rig)ctx.drawImage(art,0,art.height*.38,art.width,art.height*.35,id?540:0,id?146:205,740,270);
-        else ctx.drawImage(art,id?art.width*.628:art.width*.015,art.height*(id ? .16 : .23),srcW,srcH,
+        ctx.drawImage(art,id?art.width*.628:art.width*.015,art.height*(id ? .16 : .23),srcW,srcH,
           id?540:0,id?147:203,740,273);
         text(f.ultimate.toUpperCase(),id?302:973,id?319:260,61,f.glow,'center',true,.13,536);
         ctx.restore();
       }
-      if(g.phase==='intro'||g.phase==='finish'){
+      if(g.phase==='intro'||g.phase==='finish'&&(!film?.hit||film.age>=26)){
         const title=g.phase==='intro'?(g.delay>40?'ROUND '+g.round:'FIGHT!'):
           g.winner<0?'DRAW':g.remaining>0?'K.O.':'TIME UP';
         ctx.save();ctx.shadowBlur=14;ctx.shadowColor=dark;

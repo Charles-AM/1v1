@@ -69,41 +69,25 @@ function selection(ui,ctx,images,layer,tools){
 }
 
 function technique(ctx,p,t,f,path,hx,hy){
-  const {key,m}=p.attack,ult=key==='ult',skill=key==='skill'||ult;
+  const {key,m}=p.attack,skill=key==='skill';
   const reach=m.reach;
   if(p.id===1&&skill){
-    // Iron Rush trails the driving fist. Mountain Breaker rises with the strike.
+    // Iron Rush trails the driving fist.
     const phase=Math.max(0,p.attack.t-m.wind)/(m.active+3);
     ctx.translate(hx,hy);
     ctx.globalAlpha=Math.max(0,1-phase*phase);
     ctx.shadowBlur=9;
-    if(ult){
-      for(let i=0;i<3;i++){
-        const k=i*13;
-        ctx.beginPath();
-        ctx.moveTo(-78-k,215);
-        ctx.quadraticCurveTo(62-k,151,5-k*.6,-44-phase*68);
-        ctx.quadraticCurveTo(33-k,115,-78-k,215);
-        ctx.fillStyle=[f.color,'#80daff','#ffffef'][i];ctx.fill();
-      }
-      for(let j=0;j<3;j++){
-        const r=28+62*phase+16*j;
-        ctx.beginPath();ctx.ellipse(-7,49+j*41-80*phase,r,r*.27,-.15,0,2*Math.PI);
-        ctx.lineWidth=3-j*.7;ctx.strokeStyle=j===0?'#fffceb':f.glow;ctx.stroke();
-      }
-    }else{
-      for(let i=-3;i<=3;i++){
-        const y=i*9;
-        path([[-118-13*(i*i%5),y*1.8],[5,y*.38],[-37,y*.53+5]],i%2?f.color:f.glow);
-      }
-      ctx.strokeStyle='#e7faff';ctx.lineWidth=3;
-      ctx.beginPath();ctx.ellipse(7,0,14+phase*17,34+phase*42,-.14,0,2*Math.PI);ctx.stroke();
+    for(let i=-3;i<=3;i++){
+      const y=i*9;
+      path([[-118-13*(i*i%5),y*1.8],[5,y*.38],[-37,y*.53+5]],i%2?f.color:f.glow);
     }
+    ctx.strokeStyle='#e7faff';ctx.lineWidth=3;
+    ctx.beginPath();ctx.ellipse(7,0,14+phase*17,34+phase*42,-.14,0,2*Math.PI);ctx.stroke();
     return;
   }
   ctx.translate(0,-148);
   if(p.id===2&&(skill||key==='heavy')){
-    const count=ult?9:skill?6:3;
+    const count=skill?6:3;
     for(let i=0;i<count;i++){
       const x=79+(reach-90)*(i+1)/count,h=75+(i+1)*85/count+Math.sin(i*13+t*.2)*14;
       path([[x-25,143],[x+12,-h*.45],[x+20,139]],'#3183daba',f.glow,2);
@@ -111,7 +95,7 @@ function technique(ctx,p,t,f,path,hx,hy){
     }
   }else if(p.id===0||p.id===4){
     ctx.save();ctx.translate(35,12);ctx.rotate(p.id===4?-.35:.24);
-    ctx.scale(reach-35,ult?142:87);ctx.beginPath();
+    ctx.scale(reach-35,87);ctx.beginPath();
     ctx.arc(0,0,1,-1.64,.64);ctx.arc(0,0,.94,.64,-1.64,true);
     ctx.fillStyle=f.glow;ctx.fill();ctx.restore();
     if(skill)for(let i=0;i<16;i++){
@@ -119,13 +103,13 @@ function technique(ctx,p,t,f,path,hx,hy){
       ctx.fillStyle=i%2?f.glow:f.color;ctx.fill();
     }
   }else{
-    for(let i=0;i<(ult?10:4);i++){
+    for(let i=0;i<4;i++){
       const y=(i-2)*13+Math.sin(t+i)*8;
       path([[skill?-84:30,y+12],[reach-20,y-8],[reach,y-6]],i%2?f.glow:f.color);
     }
     if(skill){
       ctx.strokeStyle=f.glow;ctx.lineWidth=3;ctx.beginPath();
-      ctx.ellipse(reach-24,0,18,ult?103:59,-.1,0,Math.PI*2);ctx.stroke();
+      ctx.ellipse(reach-24,0,18,59,-.1,0,Math.PI*2);ctx.stroke();
     }
   }
 }
