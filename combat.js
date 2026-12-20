@@ -1,0 +1,268 @@
+'use strict';
+// All gameplay runs at 60 Hz. Coordinates are stage pixels, positive y is up.
+const Duel = (() => {
+  const clamp = (x,l,h) => Math.max(l,Math.min(x,h));
+  const fighters = [
+    {name:'Nari', style:'Plum blade', skill:'Petal Step', ultimate:'Thousand Petals',
+     color:'#ff495c', glow:'#ffbdad', speed:4.8},
+    {name:'Ren', style:'Spirit fist', skill:'Echo Seal', ultimate:'Void Breaker',
+     color:'#36baff', glow:'#acfaff', speed:5.3}
+  ];
+  function move(wind, active, recovery, reach, damage, stun, push, drive, cost=0){
+    return {wind,active,recovery,reach,damage,stun,push,drive,cost,total:wind+active+recovery};
+  }
+  const moves = [
+    {light:move(9,4,17,196,55,15,5,12), heavy:move(21,6,23,238,135,24,12,36),
+     skill:move(14,9,20,224,118,22,11,205,30), ult:move(25,10,34,278,300,37,17,156,100)},
+    {light:move(7,4,17,151,52,13,5,22), heavy:move(17,6,21,172,144,25,14,53),
+     skill:move(18,8,23,379,106,19,9,18,30), ult:move(22,10,31,235,310,36,18,180,100)}
+  ];
+  function player(id,side){
+    return {id,side,x:side?852:428,face:side?-1:1,y:0,vy:0,vx:0,walk:0,stride:0,
+      hp:1000,trail:1000,meter:35,guard:100,guardDelay:0,guarding:false,parry:0,
+      parryDelay:0,stun:0,stunMax:0,dash:0,dashDelay:0,dashDir:1,hit:0,
+      attack:null,buffer:null,chain:0,combo:0,comboTime:0,notice:'',noticeTime:0};
+  }
+  function create(mode='cpu',hero=0,level=1,random=Math.random){
+    const game={mode,hero,level,random,wins:[0,0],round:1,tick:0,events:[]};
+    reset(game);
+    return game;
+  }
+  function reset(g){
+    g.p=[player(g.hero,0),player(1-g.hero,1)];
+    g.phase=g.mode==='practice'?'fight':'intro';
+    g.delay=g.phase==='intro'?102:0;
+    g.remaining=60*75;
+    g.freeze=0;
+    g.winner=-1;
+    g.events=[];
+    g.brain={wait:25,input:{},rest:0};
+    if(g.mode==='practice') g.p[0].meter=100;
+  }
+  function event(g,type,p,extra={}){
+    g.events.push({type,side:p.side,x:p.x,y:p.y,...extra});
+  }
+  function notice(p,text,n=40){p.notice=text;p.noticeTime=n;}
+  function begin(g,p,key){
+    const m=moves[p.id][key];
+    if(p.meter<m.cost){
+      notice(p,'NEED '+m.cost+' FOCUS');
+      return;
+    }
+    p.meter-=m.cost;
+    p.repeat=p.lastMove===key && g.tick-p.lastAttack<115 ? p.repeat+1 : 1;
+    p.lastAttack=g.tick;
+    p.lastMove=key;
+    p.attack={key,m,t:0,used:false,follow:p.chain};
+    p.chain=0;
+    p.guarding=false;
+    p.parry=0;
+    if(key==='ult') g.freeze=22;
+    if(key==='skill'||key==='ult'){
+      notice(p,fighters[p.id][key==='skill'?'skill':'ultimate'].toUpperCase(),m.total);
+      event(g,'charge',p,{key});
+    }
+  }
+  function control(g,p,q,input){
+    const dir=(input.right?1:0)-(input.left?1:0);
+    p.walk=0;
+    for(const key of ['hit','parry','parryDelay','dashDelay','guardDelay','noticeTime','comboTime']){
+      if(p[key]>0)p[key]--;
+    }
+    if(!p.comboTime)p.combo=0;
+    p.trail=Math.max(p.hp,p.trail-3.8);
+    p.meter=Math.min(100,p.meter+.055);
+    if(!p.guardDelay&&!p.guarding)p.guard=Math.min(100,p.guard+.7);
+    if(input.press) p.buffer={key:input.press,life:8};
+    else if(p.buffer && --p.buffer.life<=0)p.buffer=null;
+    p.x+=p.vx; p.vx*=.80;
+    if(p.y>0||p.vy>0){
+      p.y+=p.vy;p.vy-=.91;
+      if(p.y<=0){p.y=0;p.vy=0;event(g,'land',p);}
+    }
+    if(p.stun>0){p.stun--;p.guarding=false;return;}
+    if(p.attack){
+      const a=p.attack;
+      if(a.t>=a.m.total) p.attack=null;
+      else if(a.used && a.key==='light' && a.t>=a.m.wind+5 && !a.blocked && p.buffer &&
+        ['light','heavy','skill','ult'].includes(p.buffer.key) && a.follow<2 &&
+        p.meter>=moves[p.id][p.buffer.key].cost){
+        p.chain=a.follow+1; p.attack=null;
+      }
+    }
+    if(!p.attack&&!p.dash){
+      p.face=q.x>=p.x?1:-1;
+      const key=p.buffer?.key;
+      if(key==='dash' && !p.dashDelay && !p.y){
+        p.dash=12;p.dashDir=dir||p.face;p.dashDelay=41;
+        p.guarding=false;p.buffer=null;event(g,'dash',p);
+      }else if(key==='jump'&&!p.y){
+        p.vy=17.5;p.y=1;p.buffer=null;p.guarding=false;
+      }else if(moves[p.id][key]){
+        begin(g,p,key);p.buffer=null;
+      }
+    }
+    if(p.dash){
+      p.x+=p.dashDir*(6+p.dash*.98);
+      p.dash--;
+      return;
+    }
+    if(p.attack){
+      const {key,m,t}=p.attack;
+      const start=Math.floor(m.wind*.56);
+      if(t>=start && t<m.wind+m.active) p.x+=p.face*m.drive/(m.wind+m.active-start);
+      if(t===m.wind) event(g,'swing',p,{key});
+      return;
+    }
+    if(input.guard&&!p.y){
+      if(!p.guarding&&!p.parryDelay){p.parry=5;p.parryDelay=34;}
+      p.guarding=true;
+    }else{
+      p.guarding=false;p.parry=0;
+      const dx=dir*fighters[p.id].speed*(p.y ? .82 : 1);
+      p.walk=dir*p.face;p.x+=dx;p.stride+=dx*p.face/33;
+    }
+  }
+  function contacts(p,q){
+    const a=p.attack;
+    if(!a || a.used || a.t<a.m.wind || a.t>=a.m.wind+a.m.active)return false;
+    const d=(q.x-p.x)*p.face;
+    if(d < -22 || d>a.m.reach)return false;
+    if(q.dash>=6 && q.dash<=10)return false;
+    const height=q.y-p.y;
+    return height<=(a.key==='ult'?220:a.key==='heavy'?161:126) && height>=-147;
+  }
+  function stagger(p,frames){
+    p.stun=p.stunMax=frames;
+    p.attack=null;p.dash=0;p.guarding=false;p.buffer=null;p.parry=0;
+  }
+  function resolve(g,p,q,a){
+    const {key,m}=a;
+    a.used=true;
+    const impact={key,x:q.x-p.face*35,y:q.y+145};
+    if(q.guarding&&q.parry>0){
+      stagger(p,29);p.vx=-p.face*5;q.parry=0;q.meter=Math.min(100,q.meter+25);
+      g.freeze=8;notice(q,'PERFECT PARRY');event(g,'parry',q,impact);return;
+    }
+    const blocked=q.guarding;
+    a.blocked=blocked;
+    if(blocked){
+      q.guard=Math.max(0,q.guard-({light:16,heavy:49,skill:31,ult:65})[key]);
+      q.guardDelay=50;q.vx=p.face*m.push*.55;
+      if(q.guard>0){
+        q.hp=Math.max(1,q.hp-(key==='light'?0:Math.floor(m.damage*.09)));
+        g.freeze=3;notice(q,'GUARD',18);event(g,'block',q,impact);return;
+      }
+    }
+    const counter=q.attack && q.attack.t<q.attack.m.wind;
+    const scaling=key==='light' && p.repeat>3 ? .65 : 1;
+    const damage=Math.round(m.damage*scaling*(counter?1.2:1)*Math.max(.65,1-.08*p.combo));
+    q.hp=Math.max(0,q.hp-damage);
+    q.vx=p.face*(key==="light" && a.follow===2 ? 15 : m.push);
+    q.meter=Math.min(100,q.meter+damage*.12);p.meter=Math.min(100,p.meter+(m.cost?0:damage*.21));
+    q.hit=8;
+    if(blocked){notice(q,'GUARD BREAK');q.guard=45;}
+    else if(counter)notice(p,'COUNTER');
+    p.combo++;p.comboTime=m.stun+9;
+    stagger(q,blocked?44:m.stun);
+    g.freeze=key==='ult'?12:key==='light'?4:7;
+    event(g,'hit',p,{...impact,damage});
+  }
+  function cpu(g){
+    const p=g.p[1],q=g.p[0],b=g.brain,rand=g.random;
+    const d=Math.abs(p.x-q.x), sign=Math.sign(q.x-p.x);
+    const towards={left:sign<0,right:sign>0}, away={left:sign>0,right:sign<0};
+    if(b.rest>0)b.rest--;
+    if(g.level && !p.stun && !p.attack && !p.dash && q.stun>=22 && d<190){
+      b.wait=8;b.input={};return {press:'heavy'};
+    }
+    // A predictable string gives the opponent a chance to read the next windup.
+    if(!p.stun&&!p.attack&&!p.dash && q.attack && q.attack.t===Math.max(2,q.attack.m.wind-4) &&
+      d<q.attack.m.reach+45 && q.repeat>=3 && rand()<[.08,.52,.82][g.level]){
+      b.wait=12;b.input={guard:true};b.rest=0;
+    }
+    if(--b.wait>0)return b.input;
+    const level=g.level;
+    b.wait=10+Math.floor(rand()*10)-3*level;
+    b.input={};
+    if(p.stun||p.dash)return {};
+    if(q.attack && d<q.attack.m.reach+75 && rand()<.22+level*.24 && p.guard>15){
+      b.input={guard:true};return b.input;
+    }
+    if(p.attack){
+      if(p.attack.used && p.attack.key==='light' && level && rand()<.65)return {press:'heavy'};
+      return {};
+    }
+    const reach=moves[p.id].light.reach;
+    if(q.stun>12 && d<reach+30 && level)return {press:'light'};
+    if(!b.rest && d<reach+30 && rand()<[.42,.26,.1][level]){
+      b.wait=18;b.input=rand()<.55?away:{guard:true};return b.input;
+    }
+    if(!b.rest && d<reach+14){
+      b.rest=[60,42,25][level]+Math.floor(rand()*23);
+      return {press:p.meter>=100 && rand()<.8?'ult':rand()<.54?'light':'heavy'};
+    }
+    if(!b.rest && d<370 && d>reach+18 && p.meter>=30 && rand()<.48){
+      b.rest=48;return {press:'skill'};
+    }
+    if(b.rest>7&&d<reach+60){b.input=rand()<.5?away:{guard:true};}
+    else if(d>reach+8) {
+      b.input=towards;
+      if(d>310 && rand()<.28)return {...towards,press:'dash'};
+      if(d>240 && rand()<.11)return {...towards,press:'jump'};
+    } else if(rand()<.48)b.input=away;
+    else if(rand()<.64)b.input={guard:true};
+    return b.input;
+  }
+  function separate(a,b){
+    const limit=93;
+    const keep=p=>{p.x=clamp(p.x,limit,1280-limit);};
+    keep(a);keep(b);
+    if(Math.abs(a.y-b.y)>115)return;
+    const [l,r]=a.x<=b.x?[a,b]:[b,a];
+    if(r.x-l.x<117){
+      const middle=clamp((r.x+l.x)/2,limit+58.5,1280-limit-58.5);
+      l.x=middle-58.5;r.x=middle+58.5;
+    }
+  }
+  function step(g,left={},right={}){
+    g.events=[];
+    if(g.phase==='over')return;
+    if(g.freeze){
+      for(const [i,input] of [left,right].entries())if(input.press)g.p[i].buffer={key:input.press,life:10};
+      g.freeze--;return;
+    }
+    g.tick++;
+    if(g.phase!=='fight'){
+      if(--g.delay<=0){
+        if(g.phase==='intro')g.phase='fight';
+        else if(g.wins.includes(2))g.phase='over';
+        else {g.round++;reset(g);}
+      }
+      return;
+    }
+    const [a,b]=g.p;
+    const bot=g.mode==='cpu'?cpu(g):g.mode==='practice'?{}:right;
+    control(g,a,b,left);control(g,b,a,bot);
+    separate(a,b);
+    const hits=[contacts(a,b),contacts(b,a)], attacks=[a.attack,b.attack];
+    // Read both contacts before hit reactions so simultaneous attacks trade.
+    if(hits[0]) resolve(g,a,b,attacks[0]);
+    if(hits[1]) resolve(g,b,a,attacks[1]);
+    for(const p of g.p)if(p.attack)p.attack.t++;
+    if(g.mode==='practice'){
+      a.meter=100;
+      if(!b.stun&&a.comboTime===0)b.hp=b.trail=1000;
+      return;
+    }
+    g.remaining--;
+    if(!a.hp||!b.hp||!g.remaining){
+      g.winner=a.hp===b.hp?-1:a.hp>b.hp?0:1;
+      if(g.winner>=0)g.wins[g.winner]++;
+      g.phase='finish';g.delay=126;
+      event(g,'end',g.p[Math.max(0,g.winner)]);
+    }
+  }
+  return {fighters,moves,create,step,clamp};
+})();
+if(typeof module!=='undefined')module.exports=Duel;

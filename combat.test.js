@@ -1,0 +1,93 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {step,create,moves}=require('./combat.js');
+function fight(id=0,distance=140){
+  const g=create('local',id);
+  g.phase='fight';
+  g.p[0].x=460;g.p[1].x=460+distance;
+  return g;
+}
+function run(g,n,left,right){
+  for(let i=0;i<n;i++)step(g,left,right);
+}
+for(const id of [0,1]){
+  for(const key of ['light','heavy','skill','ult']){
+    test('fighter '+id+' '+key+' hits once, after windup',()=>{
+      const g=fight(id);g.p[0].meter=100;
+      const m=moves[id][key];
+      step(g,{press:key});
+      run(g,m.wind-1+g.freeze);
+      assert.equal(g.p[1].hp,1000);
+      step(g);
+      assert.equal(g.p[1].hp,1000-m.damage);
+      run(g,80);
+      assert.equal(g.p[1].hp,1000-m.damage);
+    });
+  }
+}
+test('whiff and focus requirement',()=>{
+  const g=fight(0,560);
+  step(g,{press:'ult'});assert(!g.p[0].attack);
+  step(g,{press:'skill'});run(g,80);
+  assert.equal(g.p[1].hp,1000);assert(g.p[0].meter<30);
+});
+test('late guard parries, early guard blocks, depleted guard breaks',()=>{
+  const g=fight();
+  step(g,{press:'heavy'});run(g,18);run(g,3,{},{guard:true});
+  assert(g.p[0].stun>0);assert.equal(g.p[1].hp,1000);assert.equal(g.p[1].guard,100);
+  for(const initial of [100,30]){
+    const h=fight();h.p[1].guard=initial;
+    step(h,{press:'heavy'},{guard:true});run(h,21,{},{guard:true});
+    const b=h.p[1];
+    if(initial===100){assert.equal(b.guard,51);assert.equal(b.stun,0);}
+    else{assert.equal(b.notice,'GUARD BREAK');assert(b.stun>0);}
+  }
+});
+test('a confirmed light chains to a second hit using the input buffer',()=>{
+  const g=fight();step(g,{press:'light'});run(g,9);
+  step(g,{press:'light'});run(g,22);
+  assert.equal(g.p[0].combo,2);
+});
+test('jump crosses above an attack and the fighters turn',()=>{
+  const g=fight(1,125);
+  step(g,{press:'jump',right:true});run(g,9,{right:true});
+  step(g,{right:true},{press:'light'});run(g,50,{right:true});
+  assert.equal(g.p[0].hp,1000);assert.equal(g.p[0].y,0);
+  assert.equal(g.p[0].face,-1);assert.equal(g.p[1].face,1);
+});
+test('dash cannot tunnel through a grounded fighter or arena edge',()=>{
+  const g=fight();
+  step(g,{press:'dash'});run(g,15);
+  assert(g.p[1].x-g.p[0].x>=117);
+  run(g,500,{left:true},{right:true});
+  assert.equal(g.p[0].x,93);assert.equal(g.p[1].x,1187);
+});
+test('simultaneous hits trade, double KO is a draw',()=>{
+  const g=fight();
+  g.p.forEach(p=>p.hp=10);
+  step(g,{press:'light'});step(g);step(g,{},{press:'light'});run(g,7);
+  assert.equal(g.phase,'finish');assert.equal(g.winner,-1);
+  assert.deepEqual(g.wins,[0,0]);
+});
+test('timeout awards rounds, first to two ends the game',()=>{
+  const g=fight();
+  for(let i=0;i<2;i++){
+    g.remaining=1;g.p[1].hp=810;step(g);assert.equal(g.wins[0],i+1);
+    run(g,126+102);
+  }
+  assert.equal(g.phase,'over');assert.equal(g.winner,0);
+});
+test('training resets the dummy and refills focus',()=>{
+  const g=create('practice',1);g.p[1].x=g.p[0].x+166;
+  step(g,{press:'ult'});run(g,55);assert(g.p[1].hp<1000);
+  run(g,150);assert.equal(g.p[1].hp,1000);assert.equal(g.p[0].meter,100);
+  assert.equal(g.remaining,4500);
+});
+test('both CPU fighters can finish a match on each level',()=>{
+  for(const id of [0,1])for(const level of [0,1,2]){
+    let seed=1;
+    const g=create('cpu',id,level,()=>((seed=seed*16807%2147483647)/2147483647));
+    run(g,12000);
+    assert.equal(g.phase,'over');assert.equal(g.winner,1);
+  }
+});
