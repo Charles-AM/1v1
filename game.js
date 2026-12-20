@@ -2,7 +2,7 @@
 (() => {
   const $=id=>document.getElementById(id);
   const touch=matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints>0;
-  const ui={screen:'menu',hero:0,mode:'cpu',level:1,hover:null,muted:false,time:0,
+  const ui={screen:'menu',hero:0,opponent:1,slot:0,mode:'cpu',level:1,hover:null,muted:false,time:0,
     shake:0,game:null,touch,sparks:[]};
   const layer=document.createElement('canvas');
   layer.width=1280;layer.height=720;
@@ -78,7 +78,7 @@
   function change(screen){
     release();ui.hover=null;ui.screen=screen;force=true;
     $('pad').hidden=!(screen==='fight'&&touch);
-    $('live').textContent=screen==='fight'?Duel.fighters[ui.hero].name+' versus '+Duel.fighters[1-ui.hero].name:
+    $('live').textContent=screen==='fight'?Duel.fighters[ui.hero].name+' versus '+Duel.fighters[ui.opponent].name:
       screen==='over'?Duel.fighters[ui.game.p[ui.game.winner].id].name+' wins':screen;
     buttonState='';
   }
@@ -87,7 +87,7 @@
     if(id==='sound')ui.muted=!ui.muted;
     sound(390,520,.095,'sine',.045);
     if(id==='play'||id==='restart'){
-      ui.game=Duel.create(ui.mode,ui.hero,ui.level);
+      ui.game=Duel.create(ui.mode,ui.hero,ui.level,Math.random,ui.opponent);
       ui.sparks=[];ui.shake=0;change('fight');
     }else if(id==='pause'||id==='resume'||id==='menu'){
       change(id==='resume'?'fight':id);
@@ -95,7 +95,16 @@
       returnTo=ui.screen;change('guide');
     }else if(id==='back')change(returnTo);
     else if(id==='level')ui.level=(ui.level+1)%3;
-    else if(id==='pick0'||id==='pick1')ui.hero=Number(id[4]);
+    else if(id==='side0'||id==='side1')ui.slot=Number(id[4]);
+    else if(id.startsWith('pick')){
+      const i=Number(id[4]);
+      if(!ui.rig){ui.hero=i;ui.opponent=1-i;}
+      else{
+        const side=ui.slot?'opponent':'hero',other=ui.slot?'hero':'opponent';
+        if(i===ui[other])ui[other]=ui[side];
+        ui[side]=i;
+      }
+    }
     else if(['cpu','local','practice'].includes(id))ui.mode=id;
     force=true;
   }
@@ -177,7 +186,15 @@
     if(dirty){sync(draw(ui));force=false;}
     requestAnimationFrame(frame);
   }
-  Promise.all(Object.values(images).map(im=>im.decode())).then(()=>{
+  async function init(){
+    await Promise.all(Object.values(images).map(im=>im.decode()));
+    if(window.loadFighters){
+      $('load').textContent='Preparing five fighters…';
+      ui.rig=await window.loadFighters(layer);
+      installRoster(Duel);
+    }
+  }
+  init().then(()=>{
     $('load').hidden=true;requestAnimationFrame(frame);
   }).catch(()=>{$('load').textContent='Art could not load. Reopen the complete game folder or offline file.';});
 })();

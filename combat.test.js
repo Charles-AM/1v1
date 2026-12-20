@@ -91,3 +91,74 @@ test('both CPU fighters can finish a match on each level',()=>{
     assert.equal(g.phase,'over');assert.equal(g.winner,1);
   }
 });
+
+test('all five fighters support all pairings, round resets and move windows',()=>{
+  const duel=require('./combat.js');
+  const oldRoster=duel.fighters.slice(),oldMoves=duel.moves.slice();
+  try {
+    require('./roster.js')(duel);
+    assert.equal(duel.fighters.length,5);
+    for(let hero=0;hero<5;hero++)for(let opponent=0;opponent<5;opponent++){
+      if(hero===opponent)continue;
+      const game=create('local',hero,1,Math.random,opponent);
+      game.phase='fight';game.remaining=1;
+      step(game);run(game,126);
+      assert.deepEqual(game.p.map(p=>p.id),[hero,opponent]);
+      for(const [key,m] of Object.entries(moves[hero])){
+        const g=create('local',hero,1,Math.random,opponent);
+        g.phase='fight';g.p[0].meter=100;g.p[1].x=g.p[0].x+139;
+        step(g,{press:key});run(g,m.wind-1+g.freeze);
+        assert.equal(g.p[1].hp,1000);
+        step(g);
+        assert.equal(g.p[1].hp,1000-m.damage);
+        run(g,90);
+        assert.equal(g.p[1].hp,1000-m.damage);
+      }
+    }
+  }finally{
+    duel.fighters.splice(0,5,...oldRoster);duel.moves.splice(0,5,...oldMoves);
+  }
+});
+
+test('Jizo controls distance, Yuzo launches and Hikuto closes a gap',()=>{
+  const duel=require('./combat.js');
+  const original=duel.fighters.slice(),originalMoves=moves.slice();
+  try{
+    require('./roster.js')(duel);
+    for(const [id,distance] of [[2,345],[3,295],[4,185]]){
+      const g=fight(id,distance);
+      step(g,{press:'skill'});run(g,21);
+      const [p,q]=g.p;
+      assert(q.hp<1000);
+      if(id===2)assert.equal(q.notice,'FROZEN');
+      if(id===3)assert(p.x>570);
+      if(id===4)assert(q.vy>0);
+    }
+  }finally{
+    duel.fighters.splice(0,5,...original);moves.splice(0,5,...originalMoves);
+  }
+});
+
+test('every move renders through the active window and ultimate intro',()=>{
+  const fs=require('node:fs'),vm=require('node:vm');
+  const context=vm.createContext({window:{loadFighters:true}});
+  for(const name of ['combat','roster','selection','view']){
+    vm.runInContext(fs.readFileSync(__dirname+'/'+name+'.js','utf8'),context);
+  }
+  const game=vm.runInContext('installRoster(Duel); Duel',context);
+  const noop=()=>{};
+  const pen=new Proxy({createLinearGradient:()=>({addColorStop:noop}),
+    createRadialGradient:()=>({addColorStop:noop})},{get:(o,k)=>o[k]??noop});
+  const draw=context.createView({getContext:()=>pen},{},{});
+  const rig={begin:noop,render:noop,fight:()=>[350,320],faces:game.fighters.map(()=>({width:320,height:320}))};
+  for(const id of game.fighters.keys()){
+    const g=game.create('practice',id);
+    const ui={game:g,rig,screen:'fight',mode:'practice',shake:0,sparks:[]};
+    for(const [key,m] of Object.entries(game.moves[id])){
+      for(const t of [0,m.wind,m.wind+m.active,m.total]){
+        g.p[0].attack={key,m,t};
+        draw(ui);
+      }
+    }
+  }
+});

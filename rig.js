@@ -1,0 +1,183 @@
+import * as T from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+
+const {sin,cos,PI,min,max}=Math;
+const mix=(a,b,t)=>a+(b-a)*t;
+const ease=t=>{t=min(1,max(0,t));return t*t*(3-2*t);};
+const axis=new T.Vector3(1,0,0);
+function blade(short){
+  const weapon=new T.Group();
+  function part(w,h,d,x,color){
+    const mesh=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshStandardMaterial({color,metalness:.22,roughness:.4}));
+    mesh.position.x=x;weapon.add(mesh);return mesh;
+  }
+  const length=short?.24:.76;
+  part(.22,.032,.032,0,0x382336);
+  part(.033,.145,.07,.11,0xeeb348);
+  part(.038,.045,.045,-.107,0xefab36);
+  const steel=part(length,.047,.016,.125+length/2,0xdaedff);
+  const pos=steel.geometry.attributes.position;
+  for(let i=0;i<pos.count;i++)if(pos.getX(i)>0)pos.setY(i,pos.getY(i)*.08+.023);
+  steel.geometry.computeVertexNormals();
+  part(length*.7,.008,.019,.125+length*.35,short?0x916aef:0xe5374d);
+  return weapon;
+}
+function fighter(gltf,id){
+  const body=gltf.scene,group=new T.Group(),bones={};
+  group.add(body);
+  body.traverse(m=>{
+    if(m.isBone)bones[m.name]=m;
+    if(!m.isMesh)return;
+    m.frustumCulled=false;
+    const mat=m.material;
+    mat.roughness=.87;
+    if(mat.transparent){mat.depthWrite=false;mat.alphaTest=.05;}
+    if(mat.name.includes('Highlight'))m.renderOrder=3;
+    if(mat.name.includes('Brow')||mat.name.includes('Eyeline'))m.renderOrder=2;
+  });
+  const bone=(key,side='C')=>bones['J_Bip_'+side+'_'+key];
+  const hips=bone('Hips'),spine=bone('Spine'),chest=bone('Chest'),head=bone('Head');
+  body.updateMatrixWorld(true);
+  const height=head.getWorldPosition(new T.Vector3()).y+.152;
+  const heightPx=[278,296,304,286,273][id];
+  const footY=bone('Foot','L').getWorldPosition(new T.Vector3()).y;
+  const hair=Object.keys(bones).filter(n=>/^J_Sec_Hair\d+_01$/.test(n)).map(n=>bones[n]);
+  const arms=['L','R'].map(side=>({
+    front:side==='L',s:side==='L'?1:-1,
+    arm:bone('UpperArm',side),elbow:bone('LowerArm',side),hand:bone('Hand',side),
+    thigh:bone('UpperLeg',side),shin:bone('LowerLeg',side),foot:bone('Foot',side)
+  }));
+  for(const [name,b] of Object.entries(bones)){
+    if(/(Index|Middle|Ring|Little)\d$/.test(name))b.rotateZ((name.includes('_L_')?-1:1)*(id===2?.25:1.1));
+  }
+  // Wrap the thumb across the curled index finger instead of leaving it in T-pose.
+  for(const {s,front} of arms){
+    const side=front?'L':'R';
+    const thumb=bone('Thumb1',side);
+    if(thumb && id!==2){
+      thumb.rotation.set(.25,-s*.43,-s*.53,'YZX');
+      bone('Thumb2',side).rotation.set(0,s*1.11,0);
+      bone('Thumb3',side).rotation.set(0,s*.59,0);
+    }
+  }
+  const weapon=(id===0||id===3)?blade(id===3):null;
+  if(weapon)group.add(weapon);
+  const tmp=new T.Vector3(), tip=new T.Vector3();
+  const rest=new Map();
+  for(const b of Object.values(bones))rest.set(b,b.quaternion.clone());
+  function rotate(b,x=0,y=0,z=0){
+    b.quaternion.copy(rest.get(b));b.rotateY(y);b.rotateX(x);b.rotateZ(z);
+  }
+  // Poses are evaluated from the simulation clock so hit-stop also freezes the rig.
+  function pose(p,t,ko,won,portrait){
+    const a=p.attack,kind=a?.key,heavy=kind==='heavy',special=kind==='skill'||kind==='ult';
+    const guard=p.guarding?1:0,run=p.dash?1:0,air=p.y>0;
+    const hurt=ko||!p.stun?0:sin(PI*.65*p.stun/p.stunMax);
+    const breath=sin(t*.056+id),step=p.walk?sin(p.stride):0;
+    const wind=a?ease(a.t/(a.m.wind*.62)):0;
+    const release=a?ease((a.t-a.m.wind*.6)/(a.m.wind*.4)):0;
+    const recover=a?ease((a.t-a.m.wind-a.m.active)/(a.m.recovery*.88)):0;
+    const strike=release*(1-recover),load=wind*(1-release);
+    const kick=(id===4&&(heavy||special||a?.follow===1))||(id===1&&heavy);
+    const jab=kind==='light'&&a.follow%2===0&&id!==0&&id!==3;
+    const low=id===3?.18:0;
+    const twist=kick?.18:jab?-.28:.64;
+    body.rotation.y=portrait?.39:1.02;
+    body.position.set(0,0,0);
+    rotate(hips,0,(strike-load*.6)*twist*.43);
+    rotate(spine,.08+low+run*.65+guard*.14+.012*breath-hurt*.34+strike*(kick?-.36:.23)+load*.11,
+      -.22+twist*(strike*.58-load*.47),ko?.38:0);
+    rotate(chest,0,-.10+step*.12);
+    rotate(head,.026-breath*.014+.15*guard-hurt*.23,portrait?-.15:.48-twist*(strike*.75-load*.6));
+    for(const strand of hair){
+      rotate(strand,.027*breath+.085*(run+hurt)-.048*strike,.018*step);
+    }
+    let ground=Infinity;
+    for(const {s,front,arm,elbow,hand,thigh,shin,foot} of arms){
+      const attacking=front===jab&&!kick;
+
+      const jizo=id===2;
+      let pitch=front?.71:.29,bend=front?1.43:1.96;
+      let spread=front?.21:.35,yaw=front?.06:.73;
+      if(id===0&&!front){pitch=.22;bend=1.10;spread=.47;}
+      if(id===1){pitch+=front?.13:.22;bend+=.04;}
+      if(id===2){pitch=front?.93:.23;bend=front?.72:1.13;}
+      if(id===3){pitch=front?.76:-.43;bend=front?.9:.58;}
+      if(id===4){pitch+=.12;bend-=.18;}
+      pitch+=.02*breath-.16*s*step;
+      pitch=mix(pitch,.82,guard);bend=mix(bend,1.85,guard);spread=mix(spread,.14,guard);
+      if(attacking){
+        pitch=mix(pitch,id===0&&heavy?2.7:-.62,load);
+        bend=mix(bend,1.85,load);
+        pitch=mix(pitch,1.73+(special?.17:0),strike);
+        bend=mix(bend,.12,strike);
+        yaw=mix(yaw,jab?.44:-.14,strike);
+        spread=mix(spread,.05,strike);
+      }else if(kick||special&&id===2){
+        pitch=mix(pitch,front?.97:-.98,strike);bend=mix(bend,.54,strike);
+      }
+      if(run||hurt||ko||won){
+        pitch=ko?.12:won&&front?2.63:-.78;
+        bend=won?.37:.51;spread=.38;
+      }
+      arm.rotation.set(-pitch,yaw,-s*(PI/2-spread),'YXZ');
+      elbow.rotation.set(0,-s*bend,0);
+      hand.rotation.set(0,0,0);
+      let lift=(jizo?.09:.26)*s+step*s*(jizo?.16:.42);
+      let knee=(jizo?.08:.35)+.1*guard+low+max(0,-cos(p.stride)*s)*Math.abs(p.walk)*.45;
+      if(air){lift+=front?.62:.23;knee+=front?.72:1.04;}
+      if(run){lift+=s*.34;knee+=front?.41:.12;}
+      lift+=knee*.55+(jizo?.03:.15)*s*strike;
+      if(kick&&!front){
+        lift=mix(lift,1.36,load);knee=mix(knee,1.75,load);
+        lift=mix(lift,special?2.38:2.03,strike);knee=mix(knee,.10,strike);
+      }
+      if(ko){lift=front?1.4:.8;knee=front?1.5:2.2;}
+      rotate(thigh,-lift,front?.09:-.19,s*(jizo?.04:.15));
+      rotate(shin,knee);
+      rotate(foot,lift-knee+(air?.36:0));
+      foot.updateWorldMatrix(true,false);
+      ground=min(ground,tmp.setFromMatrixPosition(foot.matrixWorld).y);
+    }
+    // Raise/lower the hips to keep the lowest foot on the plane as the knees flex.
+    body.position.y=footY-ground;
+    if(weapon){
+      weapon.position.copy(arms[1].hand.localToWorld(tmp.set(-.073,-.025,.006)));
+      weapon.quaternion.setFromAxisAngle(new T.Vector3(0,0,1),
+        id===3?-.8+.9*strike:.62+1.54*load-.84*strike+guard*.67);
+      weapon.rotateY(.08);
+    }
+    (kick?arms[1].foot:arms[jab?0:1].hand).getWorldPosition(tip);
+    if(weapon)tip.addScaledVector(tmp.copy(axis).applyQuaternion(weapon.quaternion),id===0?.78:.26);
+  }
+  return {group,draw(p,x,y,size,t,ko,won,portrait=false){
+    // Evaluate bones in meter space, then mirror the whole pose toward the rival.
+    group.position.set(0,0,0);group.scale.setScalar(1);group.updateMatrixWorld(true);
+    pose(p,t,ko,won,portrait);
+    const scale=(portrait?size:heightPx*size)/height;
+    group.scale.set(scale*p.face,scale,scale);
+    group.position.set(x,720-y,0);
+    return [x+tip.x*scale*p.face,y-tip.y*scale];
+  }};
+}
+window.loadFighters=async canvas=>{
+  const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'});
+  const scene=new T.Scene(), camera=new T.OrthographicCamera(0,1280,720,0,1,5000);
+  camera.position.z=2300;
+  const sky=new T.HemisphereLight(0xfff8f4,0xe9d2f9,1.87);
+  const key=new T.DirectionalLight(0xffebd2,1.64);
+  key.position.set(4,7,6);
+  const rim=new T.DirectionalLight(0xffcfac,2.3);
+  rim.position.set(-3,5,-5);
+  scene.add(sky,key,rim);
+  const faces=[],models=[],loader=new GLTFLoader();
+  for(const asset of window.arcAssets){
+    const image=new Image();image.src=asset.face;await image.decode();faces.push(image);
+    const bytes=Uint8Array.from(atob(asset.data),c=>c.charCodeAt(0));
+    const model=fighter(await loader.parseAsync(bytes.buffer,''),models.length);
+    models.push(model);scene.add(model.group);asset.data=null;
+  }
+  return {faces,begin(){for(const m of models)m.group.visible=false;},
+    fight(p,...args){const m=models[p.id];m.group.visible=true;return m.draw(p,...args);},
+    render(){renderer.render(scene,camera);}};
+};

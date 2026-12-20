@@ -23,13 +23,13 @@ const Duel = (() => {
       parryDelay:0,stun:0,stunMax:0,dash:0,dashDelay:0,dashDir:1,hit:0,
       attack:null,buffer:null,chain:0,combo:0,comboTime:0,notice:'',noticeTime:0};
   }
-  function create(mode='cpu',hero=0,level=1,random=Math.random){
-    const game={mode,hero,level,random,wins:[0,0],round:1,tick:0,events:[]};
+  function create(mode='cpu',hero=0,level=1,random=Math.random,opponent=hero===0?1:0){
+    const game={mode,hero,level,random,opponent,wins:[0,0],round:1,tick:0,events:[]};
     reset(game);
     return game;
   }
   function reset(g){
-    g.p=[player(g.hero,0),player(1-g.hero,1)];
+    g.p=[player(g.hero,0),player(g.opponent,1)];
     g.phase=g.mode==='practice'?'fight':'intro';
     g.delay=g.phase==='intro'?102:0;
     g.remaining=60*75;
@@ -160,6 +160,11 @@ const Duel = (() => {
     q.hp=Math.max(0,q.hp-damage);
     q.vx=p.face*(key==="light" && a.follow===2 ? 15 : m.push);
     q.meter=Math.min(100,q.meter+damage*.12);p.meter=Math.min(100,p.meter+(m.cost?0:damage*.21));
+    if(p.id===4 && (key==='skill'||key==='ult')){
+      q.vy=key==='ult'?15:10;
+      q.y=Math.max(1,q.y);
+    }
+    if(p.id===2 && (key==='skill'||key==='ult'))notice(q,'FROZEN',m.stun);
     q.hit=8;
     if(blocked){notice(q,'GUARD BREAK');q.guard=45;}
     else if(counter)notice(p,'COUNTER');
@@ -263,6 +268,6 @@ const Duel = (() => {
       event(g,'end',g.p[Math.max(0,g.winner)]);
     }
   }
-  return {fighters,moves,create,step,clamp};
+  return {fighters,moves,move,create,step,clamp};
 })();
 if(typeof module!=='undefined')module.exports=Duel;

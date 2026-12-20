@@ -44,3 +44,26 @@ The fighters are procedural low-poly meshes. Combat uses a single lane with vert
 2. Build one detailed character in Blender with a deforming skeleton, separate hair and cloth controls, and a sword attachment. Export a GLB with idle, walk, jump, dash, guard, strike, recoil and knockout animations.
 3. Introduce a GPU renderer behind the existing simulation. Map each clip’s contact frame to the move’s active window. Compare planted feet, silhouette, animation timing and performance with the prototype before replacing the second fighter.
 4. Test with two human players before expanding the roster. Tune recovery, impact pauses and camera effects before adding an online mode.
+
+## Five-fighter 3D playtest (feature/vrm-duels)
+
+This branch also builds a separate, private offline edition using your five local VRoid characters. The standalone file contains the models. Keep that copy private unless you clear distribution for every asset. The two-fighter version remains available through index.html.
+
+1. Restore the five VRM 1.0 exports in one directory. The filenames and avatar names should be Nari, Miro, Jizo, Hikuto and Yuzo, with the .vrm suffix on each file. Keep a separate backup of these exports and the editable .vroid projects. They are excluded from Git.
+2. In the repository, run `npm ci` with Node 20.9+ and then `npm run build -- ..` if the exports are in the parent folder. Replace `..` with the folder containing the five files when necessary.
+3. Open `dist/Arc-Clash-3D.html` in a WebGL 2 browser. No network is needed after building. Click either large fighter to select a side, then a portrait. Selecting the opposing fighter swaps the picks. Start with Training for unlimited focus.
+4. Run `npm test` to check timing, damage, round resets and roster pairings.
+
+The local build strips unused morph targets, repacks textures and keeps the skeleton and source credits. It uses Three.js and authored procedural poses. The animation previews in VRoid Studio are separate from the game. The original controls, round rules and game modes still apply.
+
+| Fighter | Skill | Ultimate |
+| --- | --- | --- |
+| Nari | Petal Step | Thousand Petals |
+| Miro | Iron Rush | Mountain Breaker |
+| Jizo | Frost Pillar | Winter Palace |
+| Hikuto | Shadow Slip | Midnight Fang |
+| Yuzo | Rising Heel | Sky Lotus |
+
+### Recovery
+
+Check out a previous checkpoint in a separate directory with `git worktree add ../arc-restore <commit>`. The original two-character build at `6d6b885` runs directly from index.html. For a checkpoint with the five-fighter renderer, follow the local build instructions above.

@@ -6,3 +6,6 @@ coverage/
 .env.*
 *.log
 test-results/
+*.vrm
+*.vroid
+*.glb
