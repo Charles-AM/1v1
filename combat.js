@@ -21,7 +21,7 @@ const Duel = (() => {
     return {id,side,x:side?852:428,face:side?-1:1,y:0,vy:0,vx:0,walk:0,stride:0,
       hp:1000,trail:1000,meter:35,guard:100,guardDelay:0,guarding:false,parry:0,duck:0,
       parryDelay:0,stun:0,stunMax:0,dash:0,dashDelay:0,dashDir:1,hit:0,
-      attack:null,buffer:null,chain:0,combo:0,comboTime:0,notice:'',noticeTime:0};
+      roll:null,rollDelay:0,lastBack:-Infinity,prevDir:0,attack:null,buffer:null,chain:0,combo:0,comboTime:0,notice:'',noticeTime:0};
   }
   function create(mode='cpu',hero=0,level=1,random=Math.random,opponent=hero===0?1:0){
     const game={mode,hero,level,random,opponent,wins:[0,0],round:1,tick:0,events:[]};
@@ -101,16 +101,47 @@ const Duel = (() => {
     }
     p.buffer={key,life};
   }
+  const wall=93;
+  // Six frames to load, 22 per revolution, then eight to stand up.
+  function startRoll(g,p){
+    const room=p.face===1?p.x-wall:1280-wall-p.x;
+    if(room<108){notice(p,'NO ROOM',24);return;}
+    const turns=room<304?1:2;
+    const total=6+22*turns+8;
+    p.roll={t:0,turns,total,distance:Math.min(room,turns*218)};
+    p.rollDelay=total+44;
+    p.buffer=null;p.guarding=false;p.parry=0;p.duck=0;p.vx=0;
+    p.lastForward=p.lungeUntil=-Infinity;
+    notice(p,turns===2?'DOUBLE BACK ROLL':'BACK ROLL',total);
+  }
+  function advanceRoll(g,p){
+    const r=p.roll;
+    const span=r.turns*22;
+    const progress=t=>{
+      const x=clamp((t-4)/(span+4),0,1);
+      return x-Math.sin(2*Math.PI*x)/(2*Math.PI)*.42;
+    };
+    p.x-=p.face*r.distance*(progress(r.t+1)-progress(r.t));
+    r.t++;
+    r.phase=clamp((r.t-6)/22,0,r.turns);
+    const cycle=(r.t-6)%22;
+    r.evading=r.t>6&&r.t<6+span&&cycle>=3&&cycle<=17;
+    if(r.t===6||r.turns===2&&r.t===28)event(g,'roll',p);
+    if(r.t===6+span)event(g,'land',p);
+    if(r.t>=r.total)p.roll=null;
+  }
   function control(g,p,q,input){
     const dir=(input.right?1:0)-(input.left?1:0);
     p.walk=0;
-    for(const key of ['hit','parry','parryDelay','dashDelay','guardDelay','noticeTime','comboTime']){
+    for(const key of ['hit','parry','parryDelay','dashDelay','rollDelay','guardDelay','noticeTime','comboTime']){
       if(p[key]>0)p[key]--;
     }
     if(!p.comboTime)p.combo=0;
     p.trail=Math.max(p.hp,p.trail-3.8);
     p.meter=Math.min(100,p.meter+.055);
     if(!p.guardDelay&&!p.guarding)p.guard=Math.min(100,p.guard+.7);
+    const tap=input.tap||(dir!==p.prevDir?dir:0);
+    p.prevDir=dir;
     if(input.press)queue(p,input.press,8);
     else if(p.buffer && --p.buffer.life<=0)p.buffer=null;
     p.x+=p.vx; p.vx*=.80;
@@ -120,12 +151,20 @@ const Duel = (() => {
     }
     if(p.stun>0){p.stun--;p.guarding=false;return;}
     const karate=fighters[p.id].karate;
-    if(karate){
-      if(dir===p.face&&dir!==p.prevDir&&!p.attack&&!p.dash&&!p.y){
+    if(p.roll){advanceRoll(g,p);return;}
+    if(fighters[p.id].stanceGap&&tap&&!p.attack&&!p.dash&&!p.y){
+      const back=tap===-p.face&&!input.guard&&!input.duck&&!p.buffer&&!p.rollDelay;
+      if(back&&p.backDir===tap&&g.tick-p.lastBack<=16){
+        p.lastBack=-Infinity;
+        startRoll(g,p);
+        if(p.roll){advanceRoll(g,p);return;}
+      }
+      p.backDir=tap;
+      p.lastBack=back?g.tick:-Infinity;
+      if(karate&&tap===p.face){
         if(g.tick-p.lastForward<=15)p.lungeUntil=g.tick+12;
         p.lastForward=g.tick;
       }
-      p.prevDir=dir;
     }
     let finish;
     if(p.attack){
@@ -200,6 +239,7 @@ const Duel = (() => {
     if(d < -22 || d>a.m.reach)return false;
     if(q.dash>=6 && q.dash<=10)return false;
     if(q.duck>=.75 && a.key==='light')return false;
+    if(q.roll?.evading&&a.form!=='sweep'&&(a.key==='light'||a.key==='heavy'))return false;
     const height=q.y-p.y;
     if(a.form==='sweep')return q.y<38;
     if(a.form==='flying')return height>=-183&&height<=105;
@@ -207,6 +247,7 @@ const Duel = (() => {
   }
   function stagger(p,frames){
     p.stun=p.stunMax=frames;
+    p.roll=null;p.lastBack=-Infinity;
     p.attack=null;p.dash=0;p.guarding=false;p.buffer=null;p.parry=0;p.duck=0;
   }
   function resolve(g,p,q,a){
@@ -314,7 +355,7 @@ const Duel = (() => {
   }
   const bodyGap=p=>fighters[p.id].stanceGap??117;
   function separate(a,b){
-    const limit=93;
+    const limit=wall;
     const keep=p=>{p.x=clamp(p.x,limit,1280-limit);};
     keep(a);keep(b);
     // A committed flying kick occupies a lane until it lands or misses.

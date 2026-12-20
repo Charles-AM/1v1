@@ -49,6 +49,7 @@
     if(g.phase==='intro'&&g.delay===40)sound(560,140,.38,'triangle',.2);
     for(const e of g.events){
       if(e.type==='swing')sound(490,45,.135,'triangle');
+      if(e.type==='roll')sound(124,43,.22,'triangle',.12);
       if(e.type==='dash')sound(172,55,.16,'triangle');
       if(e.type==='charge')sound(160,760,.32,'sine',.06);
       if(e.type==='land')sound(92,41,.14);
@@ -80,6 +81,7 @@
     if(down){
       if(held.has(key))return;
       held.set(key,{side,action});
+      if(action==='left'||action==='right')inputs[side].tap=action==='left'?-1:1;
       if(['left','right','guard','duck'].includes(action))inputs[side][action]=true;
       else{
         const state=inputs[side];
@@ -212,6 +214,7 @@
       accumulator-=step;
       if(ui.screen==='fight'){
         Duel.step(ui.game,...inputs);
+        inputs[0].tap=inputs[1].tap=0;
         inputs[0].press=inputs[1].press=null;
         inputs[0].jumpWithKick=inputs[1].jumpWithKick=false;
         effects(ui.game);

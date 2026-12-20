@@ -293,6 +293,11 @@ function createView(canvas,layer,images){
           text(name.toUpperCase(),x+49,602,17,lit?gold:white,'left',true,.07,174);
           text(cost+' FOCUS',x+298,602,13,f.glow,'right',false);
         }
+        const back=a.face===1?'←  ←':'→  →';
+        const cooldown=Math.ceil(a.rollDelay/6)/10;
+        box(40,583,252,38,'#090e20ed',a.roll?gold:'#657ca3',8);
+        text(back,66,602,22,gold,'left',false);
+        text(!a.roll&&cooldown?'READY IN '+cooldown.toFixed(1)+'s':'BACK ROLL',268,602,17,a.roll?gold:white,'right',true,.07,134);
         const hit=g.lastHit&&g.tick-g.lastHit.tick<110?g.lastHit:null;
         const names={uppercut:'Rising fist',roundhouse:'Roundhouse',sweep:'Leg sweep',
           flying:'Flying kick',lunge:'Lunge',front:'Front kick',riposte:'Counter',skill:'Iron Rush',ult:'Mountain Breaker'};
@@ -374,9 +379,10 @@ function createView(canvas,layer,images){
         const help=roster[hero].karate?[
          'J J J   Rising uppercut      •      J J K   Roundhouse      •      K   Front kick',
          'Down + K   Sweep      •      Jump + K   Flying kick      •      Double-tap forward + J   Lunge',
-         'Hold L and tap J just before a close strike to counter. A missed counter leaves you open.',
+         'L + J   Timed counter      •      Double-tap away from your rival to roll backward twice.',
          'I   Iron Rush (30 focus)      •      O   Mountain Breaker (100)      •      Try J J I or J J O.'
         ]:['Hold Down to duck under light attacks. Time your guard before impact to parry.',
+         ui.rig?'Double-tap away from your rival to roll twice. Skills cost 30 focus. Ultimates cost 100.':
          'Chain light hits into a finisher. A skill costs 30 focus. An ultimate costs 100.',
          ui.rig?roster[hero].name+' uses '+roster[hero].skill+' and '+roster[hero].ultimate+'.':'Nari lunges with Petal Step. Ren attacks from range with Echo Seal.',
          mode==='local'?'First to two rounds wins. Press Esc to pause.':'Solo also supports WASD and numpad 4 / 6 / 8 / 2. Press Esc to pause.'];

@@ -265,3 +265,62 @@ test('the kick setup respects the back wall and a retreating opponent can escape
     assert.equal(q.hp,1000);
   }
 });
+
+test('double-tap back rolls twice for every 3D fighter facing either way, then recovers',()=>{
+  for(const id of duel.fighters.keys())for(const face of [-1,1]){
+    const g=duel.create('local',id),[p,q]=g.p;
+    g.phase='fight';p.x=640;q.x=p.x+face*190;p.face=face;
+    const away=face===1?{left:true}:{right:true};
+    duel.step(g,away);duel.step(g);
+    const start=p.x,meter=p.meter;
+    let turns=0;
+    for(let i=0;i<58;i++){
+      const x=p.x;
+      duel.step(g,i===0?away:i===15?{press:'heavy'}:{});
+      if(g.events.some(e=>e.type==='roll'))turns++;
+      assert((x-p.x)*face>=0);
+      assert(!p.attack);
+      if(!i)assert.equal(p.roll.turns,2);
+    }
+    assert.equal(turns,2);
+    assert(Math.abs((start-p.x)*face-436)<1e-6);
+    assert.equal(p.roll,null);assert.equal(p.face,face);assert(p.meter>=meter);
+    duel.step(g,away);duel.step(g);duel.step(g,away);
+    assert(!p.roll);assert(p.rollDelay>0);
+    duel.step(g,{press:'light'});
+    assert(p.attack);
+  }
+});
+
+test('back rolls honor walls, a held direction and the double tap window',()=>{
+  for(const [room,count] of [[96,0],[197,1],[345,2]]){
+    const g=spar(170),[p,q]=g.p;
+    p.x=93+room;q.x=p.x+170;
+    duel.step(g,{left:true});duel.step(g);duel.step(g,{left:true});
+    assert.equal(p.roll?.turns??0,count);
+    for(let i=0;i<66;i++){duel.step(g);assert(p.x>=93);}
+    assert(!p.roll);
+  }
+  const g=spar(172);
+  for(let t=0;t<25;t++)duel.step(g,{left:true});
+  duel.step(g);duel.step(g,{left:true});
+  assert(!g.p[0].roll);
+});
+
+test('the tucked phase evades a basic strike but sweeps and skills interrupt it',()=>{
+  for(const type of ['light','heavy','sweep','skill']){
+    const g=duel.create('local',0,1,Math.random,1),[p,q]=g.p;
+    g.phase='fight';p.x=550;q.x=685;
+    duel.step(g,{left:true});duel.step(g);duel.step(g,{left:true});
+    while(p.roll.t<9)duel.step(g);
+    assert(p.roll.evading);
+    const key=type==='sweep'?'heavy':type;
+    const m=type==='sweep'?duel.fighters[1].karate.sweep:duel.moves[1][key];
+    q.x=p.x+135;
+    q.attack={key,m,t:m.wind,form:type,follow:0};
+    duel.step(g);
+    const dodged=type==='light'||type==='heavy';
+    assert.equal(p.hp===1000,dodged);
+    assert.equal(!!p.roll,dodged);
+  }
+});

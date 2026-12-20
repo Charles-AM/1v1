@@ -73,6 +73,12 @@ The local build strips unused morph targets, repacks textures and keeps the skel
 
 Check out a previous checkpoint in a separate directory with `git worktree add ../arc-restore <commit>`. The original two-character build at `6d6b885` runs directly from index.html. For a checkpoint with the five-fighter renderer, follow the local build instructions above.
 
+### Double back roll
+
+In the five-fighter build, tap away from the opponent twice within 16 frames (about a quarter second). Use ← ← when facing right and → → when facing left. Local Player 2 uses A or D. A single tap or a held direction still walks.
+
+Two rolls take just under a second. The middle of each roll avoids ordinary light and heavy strikes. A sweep, skill or ultimate still connects if it reaches you. Near an arena edge, the fighter rolls once or shows **NO ROOM**. Training displays the recovery timer.
+
 ### Training and specials
 
 Each 3D fighter starts Training within striking range, with unlimited Focus. On desktop, click the named moves above the guide or use **I** for the 30 Focus skill and **O** for the 100 Focus ultimate. Local Player 2 uses **5** and **6**. On touch screens, use Skill or Ult. Press R to reset positions and T to toggle dummy attacks in Training.

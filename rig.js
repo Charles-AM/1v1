@@ -71,6 +71,53 @@ function fighter(gltf,id,clip){
   function rotate(b,x=0,y=0,z=0){
     b.quaternion.copy(rest.get(b));b.rotateY(y);b.rotateX(x);b.rotateZ(z);
   }
+  // Contact points along the tucked silhouette, in fractions of standing height.
+  const supports=[[hips,.089],[spine,.077],[chest,.083],[head,.106]];
+  for(const {front,elbow,hand,shin,foot} of arms){
+    supports.push([elbow,.04],[hand,.04],[shin,.048],[foot,footY/height],
+      [bone('ToeBase',front?'L':'R')||foot,.028]);
+  }
+  const pivot=new T.Vector3();
+  function rollPose(r){
+    const tuck=ease(r.t/7)*ease((r.total-r.t)/9);
+    const u=r.phase%1;
+    const press=Math.pow(max(0,cos((u-.56)*PI*3)),2);
+    const plant=Math.pow(max(0,cos(u*2*PI)),2);
+    const turn=2*PI*r.phase-.45*sin(2*PI*u);
+    // Curl the trunk first. Rotate around the tucked body in the arena plane,
+    // transferring ground contact from feet to hips, shoulder, hands and feet.
+    body.rotation.set(0,mix(1.02,1.38,tuck),turn,'ZXY');
+    rotate(hips,.19*tuck,0,.09*tuck);
+    rotate(spine,.08+.47*tuck,-.22+.11*tuck);
+    rotate(chest,.34*tuck,-.10+.22*tuck);
+    rotate(head,.47*tuck,.48-.36*tuck);
+    for(const {s,front,arm,elbow,hand,thigh,shin,foot} of arms){
+      const knee=mix(.35,2.35+plant*.22,tuck);
+      const lift=mix(.19+s*.26,2.32-plant*.53+s*.1,tuck);
+      rotate(thigh,-lift,.13*s,s*.16);
+      rotate(shin,knee);
+      rotate(foot,lift-knee+.29*tuck);
+      const pitch=mix(front?.71:.29,1.15+press*1.32,tuck);
+      const spread=mix(front?.21:.35,.18+press*.2,tuck);
+      arm.rotation.set(-pitch,mix(front?.06:.73,.35,tuck),-s*(PI/2-spread),'YXZ');
+      elbow.rotation.set(0,-s*mix(front?1.43:1.96,1.75-press*.67,tuck),0);
+      hand.rotation.set(0,0,press*tuck*s*.51);
+    }
+    body.updateMatrixWorld(true);
+    pivot.setFromMatrixPosition(hips.matrixWorld).lerp(tmp.setFromMatrixPosition(chest.matrixWorld),.32);
+    let floor=Infinity;
+    for(const [joint,radius] of supports){
+      floor=min(floor,tmp.setFromMatrixPosition(joint.matrixWorld).y-height*radius);
+    }
+    body.position.set(-pivot.x*tuck,-floor,0);
+    if(weapon){
+      // Stow the blade while the hands support the body.
+      weapon.scale.setScalar(1-ease(tuck*1.4));
+      weapon.position.copy(arms[1].hand.localToWorld(tmp.set(-.073,-.025,.006)));
+      weapon.rotation.set(0,.08,id===3?-1.46:1.47);
+    }
+    arms[0].hand.getWorldPosition(tip);
+  }
   // Poses are evaluated from the simulation clock so hit-stop also freezes the rig.
   function pose(p,t,ko,won,portrait,rival){
     motion?.reset();
@@ -93,8 +140,13 @@ function fighter(gltf,id,clip){
     const jab=kind==='light'&&a.follow%2===0&&id!==0&&id!==3&&!lunging&&form!=='riposte';
     const low=id===3?.18:0,duck=ease(p.duck||0);
     const twist=kick?.18:jab?-.28:.64;
-    body.rotation.y=portrait?.39:1.02;
+    body.rotation.set(0,portrait?.39:1.02,0,'ZXY');
     body.position.set(0,0,0);
+    if(weapon)weapon.scale.setScalar(1);
+    if(p.roll&&!ko&&!won){
+      motion?.apply(p,t,false,false,true);
+      rollPose(p.roll);return;
+    }
     const sink=sweep?chamber:parrying?wind*(1-recover):rising?load*.7:0;
     const stumble=p.reaction==='sweep'?hurt:0;
     const recoil=p.reaction==='uppercut'?.53:p.reaction==='roundhouse'?.42:.23;
