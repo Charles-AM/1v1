@@ -1,6 +1,6 @@
 'use strict';
 function createView(canvas,layer,images){
-  const ctx=canvas.getContext('2d'), mesh=Mesh.renderer(layer);
+  const ctx=canvas.getContext('2d'), mesh=window.loadFighters?null:Mesh.renderer(layer);
   const W=1280,H=720, white='#fff7e6',gold='#ffcd52',dark='#090d19';
   const {sin,cos,PI}=Math;
   const roster=Duel.fighters;
@@ -61,7 +61,9 @@ function createView(canvas,layer,images){
         [[-11,-4],[-6,-4],[0,-10],[0,10],[-6,4],[-11,4],[-11,-4]],
         ...(muted?[[[4,-4],[12,4]],[[4,4],[12,-4]]]:[[[5,-5],[7,0],[5,5]],[[9,-9],[13,0],[9,9]]])]);
     }
-    if(screen==='menu'||screen==='guide'){
+    if((screen==='menu'||screen==='guide')&&ui.rig){
+      selection(ui,ctx,images,layer,{text,box,fade,path,link,button,petals,soundIcon});
+    }else if(screen==='menu'||screen==='guide'){
       ctx.drawImage(images.rivals,0,0,W,H);
       fade(720,338,'#070c19');fade(720,515,'#070a14');
       fade(0,113,'#08081b88');
@@ -116,7 +118,8 @@ function createView(canvas,layer,images){
       const camY=ground+shake*.5;
       ctx.drawImage(images.terrace,-60+origin+shake,touch?-56:-28,1400,touch?786:767);
       petals(g.tick,43);
-      mesh.clear();
+      if(mesh)mesh.clear();
+      else ui.rig.begin();
       const hands=[];
       for(const p of g.p){
         const x=sx(p.x)+shake,y=camY-p.y*.89;
@@ -126,10 +129,15 @@ function createView(canvas,layer,images){
         let shadow=ctx.createRadialGradient(0,0,0,0,0,117*size);
         shadow.addColorStop(0,'#100c24b8');shadow.addColorStop(1,'#120d2700');
         ctx.fillStyle=shadow;ctx.fillRect(-160,-160,320,320);ctx.restore();
+        if(ui.rig){
+          hands.push(ui.rig.fight(p,x,y,zoom*(touch?.88:1),g.tick,ko,g.winner===p.side));
+          continue;
+        }
         mesh.view(x,y,size,p.face,(x-640)*.00013*p.face+.04*sin(g.tick*.032),p.hit>6);
         hands.push(Models.draw(mesh,p,g.tick,ko,g.winner===p.side));
       }
-      mesh.finish();ctx.drawImage(layer,0,0);
+      if(mesh)mesh.finish();else ui.rig.render();
+      ctx.drawImage(layer,0,0);
       for(const p of g.p){
         const x=sx(p.x)+shake,y=camY-p.y*.89, f=roster[p.id],a=p.attack;
         ctx.save();ctx.translate(x,y);ctx.scale(p.face*zoom*(touch ? .88 : 1),zoom*(touch ? .88 : 1));
@@ -153,7 +161,9 @@ function createView(canvas,layer,images){
           }
           if(active){
             ctx.save();ctx.translate(x,y);ctx.scale(p.face*zoom,zoom);ctx.shadowColor=f.color;ctx.shadowBlur=13;
-            if(p.id===1&&a.key==='skill'){
+            if(ui.rig){
+              technique(ctx,p,g.tick,f,path);
+            }else if(p.id===1&&a.key==='skill'){
               const pts=Array.from({length:18},(_,j)=>[105+15*j,-153+sin(j*17+g.tick)*15]);
               path(pts,null,f.color,17);path(pts,null,white,4);
               for(let i=0;i<3;i++){
@@ -220,12 +230,13 @@ function createView(canvas,layer,images){
       }
       const ultimate=g.p.find(p=>p.attack?.key==='ult' && p.attack.t<6);
       if(ultimate && g.phase==='fight'){
-        const id=ultimate.id,f=roster[id],art=images.rivals;
+        const id=ultimate.id,f=roster[id],art=ui.rig?ui.rig.faces[id]:images.rivals;
         const band=[[0,253],[1280,169],[1280,345],[0,429]];
         ctx.save();
         path(band,dark,f.color,8);ctx.clip();
         const srcW=art.width*.36,srcH=art.height*.24;
-        ctx.drawImage(art,id?art.width*.628:art.width*.015,art.height*(id ? .16 : .23),srcW,srcH,
+        if(ui.rig)ctx.drawImage(art,0,art.height*.38,art.width,art.height*.35,id?540:0,id?146:205,740,270);
+        else ctx.drawImage(art,id?art.width*.628:art.width*.015,art.height*(id ? .16 : .23),srcW,srcH,
           id?540:0,id?147:203,740,273);
         text(f.ultimate.toUpperCase(),id?302:973,id?319:260,61,f.glow,'center',true,.13,536);
         ctx.restore();
@@ -251,7 +262,7 @@ function createView(canvas,layer,images){
         });
         ['Time your guard just before impact to parry. Heavy strikes break a held guard.',
          'Chain light hits into a finisher. A skill costs 30 focus. An ultimate costs 100.',
-         'Nari lunges with Petal Step. Ren attacks from range with Echo Seal.',
+         ui.rig?roster[hero].name+' uses '+roster[hero].skill+' and '+roster[hero].ultimate+'.':'Nari lunges with Petal Step. Ren attacks from range with Echo Seal.',
          'First to two rounds wins. Press Esc to pause.'].forEach((s,i)=>text(s,640,421+i*35,20,white,'center',false,0,918));
         button('back','BACK',493,566,294,64,true);
       }else{
