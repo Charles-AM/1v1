@@ -82,12 +82,17 @@ function fighter(gltf,id,clip){
     const recover=a?ease((a.t-a.m.wind-a.m.active)/(a.m.recovery*.88)):0;
     const strike=release*(1-recover),load=wind*(1-release);
     const kick=(id===4&&(heavy||special||a?.follow===1))||(id===1&&heavy);
+    // Chamber, extend and re-chamber before lowering the foot. Keep the thigh
+    // tracking the opponent in the arena plane as the hip turns.
+    const chamber=kick?wind*(1-ease((recover-.36)/.64)):0;
+    const extension=kick?release*(1-ease(recover/.55)):0;
     const jab=kind==='light'&&a.follow%2===0&&id!==0&&id!==3;
     const low=id===3?.18:0,duck=ease(p.duck||0);
     const twist=kick?.18:jab?-.28:.64;
     body.rotation.y=portrait?.39:1.02;
     body.position.set(0,0,0);
-    rotate(hips,0,(strike-load*.6)*twist*.43);
+    const hipTurn=(strike-load*.6)*twist*.43;
+    rotate(hips,0,hipTurn);
     rotate(spine,.08+low+duck*.53+run*.65+guard*.14+.012*breath-hurt*.34+strike*(kick?-.36:.23)+load*.11,
       -.22+twist*(strike*.58-load*.47),ko?.38:0);
     rotate(chest,0,-.10+step*.12);
@@ -114,7 +119,7 @@ function fighter(gltf,id,clip){
         bend=mix(bend,1.85,load);
         pitch=mix(pitch,1.73+(special?.17:0),strike);
         bend=mix(bend,.12,strike);
-        yaw=mix(yaw,jab?.44:-.14,strike);
+        yaw=mix(yaw,weapon?-.14:jab?.78:.58,strike);
         spread=mix(spread,.05,strike);
       }else if(kick||special&&id===2){
         pitch=mix(pitch,front?.97:-.98,strike);bend=mix(bend,.54,strike);
@@ -133,14 +138,23 @@ function fighter(gltf,id,clip){
       lift+=knee*.55+(jizo?.03:.15)*s*strike;
       knee=mix(knee,2.1,duck);
       lift=mix(lift,1.14+s*.48,duck);
-      if(kick&&!front){
-        lift=mix(lift,1.36,load);knee=mix(knee,1.75,load);
-        lift=mix(lift,special?2.38:2.03,strike);knee=mix(knee,.10,strike);
+      let legYaw=front?.09:-.19,spreadLeg=s*(jizo?.04:.15);
+      if(kick){
+        if(front){
+          lift=mix(lift,.25,chamber);
+          knee=mix(knee,.34,chamber);
+          legYaw+=.35*extension;
+        }else{
+          legYaw=mix(legYaw,PI/2-body.rotation.y-hipTurn+.14,chamber);
+          spreadLeg*=1-chamber;
+          lift=mix(lift,mix(1.47,special?2.15:1.91,extension),chamber);
+          knee=mix(knee,mix(1.97,.16,extension),chamber);
+        }
       }
       if(ko){lift=front?1.4:.8;knee=front?1.5:2.2;}
-      rotate(thigh,-lift,front?.09:-.19,s*(jizo?.04:.15));
+      rotate(thigh,-lift,legYaw,spreadLeg);
       rotate(shin,knee);
-      rotate(foot,lift-knee+(air?.36:0));
+      rotate(foot,lift-knee+(air?.36:0)-(front?0:.64*extension));
     }
     if(motion){
       const weight=motion.apply(p,t,ko,won,portrait);
