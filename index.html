@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Arc Clash | Mount Hua</title>
+<meta name="theme-color" content="#060810">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="game" aria-label="Arc Clash, a two-fighter martial arts duel">
+  <div id="screen">
+    <canvas id="arena" width="1280" height="720" aria-label="Nari versus Ren"></canvas>
+    <div id="buttons"></div>
+    <div id="load" role="status">Loading Mount Hua…</div>
+  </div>
+  <section id="pad" aria-label="Touch controls" hidden>
+    <div class="cluster move">
+      <button data-input="left" aria-label="Left">◀</button>
+      <button data-input="right" aria-label="Right">▶</button>
+      <button data-input="jump">Jump</button>
+      <button data-input="dash">Dash</button>
+    </div>
+    <div class="cluster hit">
+      <button data-input="guard">Guard</button>
+      <button data-input="skill">Skill</button>
+      <button data-input="ult">Ult</button>
+      <button data-input="light">Light</button>
+      <button data-input="heavy">Heavy</button>
+    </div>
+  </section>
+  <aside id="portrait">Turn your phone sideways for a larger arena.</aside>
+  <div id="live" role="status" class="visually-hidden"></div>
+</main>
+<img id="rivals" src="art/rivals.webp" hidden alt="">
+<img id="terrace" src="art/terrace.webp" hidden alt="">
+<script src="combat.js"></script>
+<script src="mesh.js"></script>
+<script src="fighters.js"></script>
+<script src="view.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

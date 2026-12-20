@@ -1,0 +1,183 @@
+'use strict';
+(() => {
+  const $=id=>document.getElementById(id);
+  const touch=matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints>0;
+  const ui={screen:'menu',hero:0,mode:'cpu',level:1,hover:null,muted:false,time:0,
+    shake:0,game:null,touch,sparks:[]};
+  const layer=document.createElement('canvas');
+  layer.width=1280;layer.height=720;
+  const images={rivals:$('rivals'),terrace:$('terrace')};
+  const draw=createView($('arena'),layer,images);
+  const inputs=[{},{}], buttons=$('buttons');
+  const keys=[
+    {KeyA:'left',KeyD:'right',KeyW:'jump',KeyJ:'light',KeyK:'heavy',KeyL:'guard',KeyU:'dash',KeyI:'skill',KeyO:'ult'},
+    {ArrowLeft:'left',ArrowRight:'right',ArrowUp:'jump',Digit1:'light',Digit2:'heavy',Digit3:'guard',Digit4:'dash',Digit5:'skill',Digit6:'ult'}
+  ];
+  const held=new Map();
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let audio,returnTo='menu',last=0,accumulator=0,buttonState='',force=true;
+  function sound(hz,stop,duration,type='sine',volume=.08){
+    if(ui.muted||!audio)return;
+    const t=audio.currentTime, osc=audio.createOscillator(),gain=audio.createGain();
+    osc.type=type;osc.frequency.setValueAtTime(hz,t);
+    osc.frequency.exponentialRampToValueAtTime(stop,t+duration);
+    gain.gain.setValueAtTime(.0001,t);
+    gain.gain.exponentialRampToValueAtTime(volume,t+.007);
+    gain.gain.exponentialRampToValueAtTime(.0001,t+duration);
+    osc.connect(gain);gain.connect(audio.destination);osc.start();osc.stop(t+duration);
+  }
+  function unlock(){
+    if(!window.AudioContext)return;
+    try{
+      audio ||= new AudioContext();
+      if(audio.state==='suspended')audio.resume().catch(()=>{});
+    }catch{ui.muted=true;}
+  }
+  function effects(g){
+    for(const s of ui.sparks){s.x+=s.vx;s.y+=s.vy;s.vy-=.5;s.life--;}
+    ui.sparks=ui.sparks.filter(s=>s.life>0);
+    ui.shake*=-.65;
+    if(g.phase==='intro'&&g.delay===40)sound(560,140,.38,'triangle',.2);
+    for(const e of g.events){
+      if(e.type==='swing')sound(490,45,.135,'triangle');
+      if(e.type==='dash')sound(172,55,.16,'triangle');
+      if(e.type==='charge')sound(160,760,.32,'sine',.06);
+      if(e.type==='land')sound(92,41,.14);
+      if(e.type==='end')sound(230,35,.84,'triangle',.21);
+      if(!['hit','block','parry'].includes(e.type))continue;
+      const hit=e.type==='hit',parry=e.type==='parry';
+      if(!reduced)ui.shake=hit?(e.key==='light'?3:8):2;
+      if(hit){
+        sound(181,37,.22,'sine',.29);
+        sound(630,55,.13,'sawtooth',.053);
+      }else sound(parry?1700:840,parry?900:450,.27,'triangle',.15);
+      const colors=['#fffde6',hit?'#ffab37':'#98f2ff','#fff8ce'];
+      for(let i=0;i<(reduced?5:31);i++){
+        const angle=Math.random()*Math.PI*2, speed=3+Math.random()*13;
+        ui.sparks.push({x:e.x,y:e.y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,
+          color:colors[i%3],life:6+Math.random()*11});
+      }
+    }
+  }
+  function release(){
+    held.clear();inputs[0]={};inputs[1]={};
+    document.querySelectorAll('.held').forEach(n=>n.classList.remove('held'));
+  }
+  function input(key,side,action,down){
+    if(ui.screen!=='fight')return;
+    if(down){
+      if(held.has(key))return;
+      held.set(key,{side,action});
+      if(['left','right','guard'].includes(action))inputs[side][action]=true;
+      else inputs[side].press=action;
+    }else{
+      held.delete(key);
+      if(![...held.values()].some(v=>v.side===side&&v.action===action))inputs[side][action]=false;
+    }
+  }
+  function change(screen){
+    release();ui.hover=null;ui.screen=screen;force=true;
+    $('pad').hidden=!(screen==='fight'&&touch);
+    $('live').textContent=screen==='fight'?Duel.fighters[ui.hero].name+' versus '+Duel.fighters[1-ui.hero].name:
+      screen==='over'?Duel.fighters[ui.game.p[ui.game.winner].id].name+' wins':screen;
+    buttonState='';
+  }
+  function activate(id){
+    unlock();
+    if(id==='sound')ui.muted=!ui.muted;
+    sound(390,520,.095,'sine',.045);
+    if(id==='play'||id==='restart'){
+      ui.game=Duel.create(ui.mode,ui.hero,ui.level);
+      ui.sparks=[];ui.shake=0;change('fight');
+    }else if(id==='pause'||id==='resume'||id==='menu'){
+      change(id==='resume'?'fight':id);
+    }else if(id==='help'||id==='guide'){
+      returnTo=ui.screen;change('guide');
+    }else if(id==='back')change(returnTo);
+    else if(id==='level')ui.level=(ui.level+1)%3;
+    else if(id==='pick0'||id==='pick1')ui.hero=Number(id[4]);
+    else if(['cpu','local','practice'].includes(id))ui.mode=id;
+    force=true;
+  }
+  // Transparent native buttons track the drawn controls at any canvas scale.
+  function sync(items){
+    const state=items.map(it=>it.id+it.label).join('/');
+    if(state===buttonState)return;
+    buttonState=state;
+    buttons.replaceChildren();
+    for(const {id,x,y,w,h,label} of items){
+      const el=document.createElement('button');
+      el.ariaLabel=label;el.dataset.id=id;
+      Object.assign(el.style,{left:x/12.8+'%',top:y/7.2+'%',width:w/12.8+'%',height:h/7.2+'%'});
+      el.onmouseenter=el.onfocus=()=>{ui.hover=id;force=true;};
+      el.onmouseleave=el.onblur=()=>{ui.hover=null;force=true;};
+      el.onclick=()=>{el.blur();activate(id);};
+      buttons.append(el);
+    }
+  }
+  document.addEventListener('keydown',ev=>{
+    if(ev.metaKey||ev.ctrlKey||ev.altKey)return;
+    if(ev.code==='Escape'&&!ev.repeat){
+      const target={guide:'back',fight:'pause',pause:'resume',over:'menu'}[ui.screen];
+      if(target)activate(target);
+      return;
+    }
+    if(ui.screen!=='fight'){
+      if(ev.code==='Enter' && !ev.repeat && ev.target.tagName!=='BUTTON'){
+        const action={menu:'play',over:'play',pause:'resume',guide:'back'}[ui.screen];
+        if(action)activate(action);
+      }
+      return;
+    }
+    const code=ev.code.replace(/^Numpad/,'Digit');
+    keys.forEach((keysForPlayer,side)=>{
+      const action=keysForPlayer[code];
+      if(!action)return;
+      ev.preventDefault();
+      if(!ev.repeat)input(ev.code,side,action,true);
+    });
+  });
+  document.addEventListener('keyup',ev=>{
+    const info=held.get(ev.code);
+    if(info)input(ev.code,info.side,info.action,false);
+  });
+  for(const el of document.querySelectorAll('[data-input]')){
+    el.onpointerdown=ev=>{
+      ev.preventDefault();
+      el.setPointerCapture(ev.pointerId);
+      el.classList.add('held');input(ev.pointerId,0,el.dataset.input,true);
+    };
+    el.onlostpointercapture=ev=>{
+      el.classList.remove('held');input(ev.pointerId,0,el.dataset.input,false);
+    };
+  }
+  function blur(){
+    if(ui.screen==='fight')change('pause');
+    last=0;
+  }
+  addEventListener('blur',blur);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)blur();});
+  const step=1000/60;
+  function frame(now){
+    const dt=last?Math.min(now-last,100):step;
+    last=now;accumulator+=dt;
+    let dirty=force;
+    while(accumulator>=step){
+      accumulator-=step;
+      if(ui.screen==='fight'){
+        Duel.step(ui.game,...inputs);
+        inputs[0].press=inputs[1].press=null;
+        effects(ui.game);
+        if(ui.game.phase==='over')change('over');
+        dirty=true;
+      }else if(ui.screen==='menu'&&!reduced){
+        ui.time++;if(ui.time%3===0)dirty=true;
+      }
+    }
+    if(dirty){sync(draw(ui));force=false;}
+    requestAnimationFrame(frame);
+  }
+  Promise.all(Object.values(images).map(im=>im.decode())).then(()=>{
+    $('load').hidden=true;requestAnimationFrame(frame);
+  }).catch(()=>{$('load').textContent='Art could not load. Reopen the complete game folder or offline file.';});
+})();

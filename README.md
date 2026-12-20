@@ -1,0 +1,46 @@
+# Arc Clash
+
+A browser fighting game set on Mount Hua’s Sunset Terrace. Pick Nari for sword reach and a rushing strike, or Ren for close-range punches and a long-range spirit seal. First to two rounds wins.
+
+![Nari and Ren](art/rivals.webp)
+
+## Play
+
+Open `index.html` in a browser with the art folder and scripts beside it. Or run `node pack.cjs` and open the resulting `dist/Arc-Clash.html`. That single file includes the entire game. No sign-in, install, remote assets or server needed to play.
+
+Click a fighter portrait, choose a mode, and start. The CPU difficulty button cycles between Easy, Normal and Hard. Local 2P requires a shared keyboard. In Training, the dummy recovers after a combo and you have unlimited focus. Touch devices have an on-screen pad for Player 1. Landscape is recommended.
+
+| Action | Player 1 | Player 2 |
+| --- | --- | --- |
+| Move | A / D | Left / Right |
+| Jump | W | Up |
+| Light / heavy | J / K | 1 / 2 |
+| Guard / dash | L / U | 3 / 4 |
+| Skill / ultimate | I / O | 5 / 6 |
+| Pause | Esc | Esc |
+
+- Time a guard within five simulation ticks of impact to parry. Holding it blocks damage but costs guard. Heavy and special attacks deal chip damage.
+- When a light attack connects, chain a second light or spend focus on a skill. Repeating the same light attack reduces damage after three. Attack recovery leaves you vulnerable after a miss.
+- Skills cost 30 focus. Petal Step closes gaps. Echo Seal reaches across the stage. At 100 focus use Thousand Petals or Void Breaker.
+- Jump over an attack to switch sides or time a dash to slip through the hit. A tied round awards neither player a point.
+
+## Development
+
+Run `node --test combat.test.js` from the repository root with Node 20 or newer. No external packages required.
+
+| File | Responsibility |
+| --- | --- |
+| combat.js | Fixed 60 Hz simulation, buffered inputs, CPU strategy, guard, contact windows and match state |
+| mesh.js | Software 3D renderer with perspective projection, depth buffer and flat shading |
+| fighters.js | Joint positions, two-segment limb poses, clothing, hair and weapon geometry |
+| view.js | Camera, arena, effects, HUD, move guide and menus |
+| game.js | Input, frame clock, synthesized sounds, pause and touch controls |
+
+The fighters are procedural low-poly meshes. Combat uses a single lane with vertical jumping. Collision is tuned by attack range and height rather than per-triangle mesh contact. The arena and versus portraits are original AI-generated illustrations. The game has no online matchmaking.
+
+### Next 3D pass
+
+1. Playtest range, input response and telegraphs on a laptop and phone. Record any move that appears to hit yet misses. Measure actual frame times during close-ups.
+2. Build one detailed character in Blender with a deforming skeleton, separate hair and cloth controls, and a sword attachment. Export a GLB with idle, walk, jump, dash, guard, strike, recoil and knockout animations.
+3. Introduce a GPU renderer behind the existing simulation. Map each clip’s contact frame to the move’s active window. Compare planted feet, silhouette, animation timing and performance with the prototype before replacing the second fighter.
+4. Test with two human players before expanding the roster. Tune recovery, impact pauses and camera effects before adding an online mode.
