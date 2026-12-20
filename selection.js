@@ -1,14 +1,14 @@
 'use strict';
 function selection(ui,ctx,images,layer,tools){
-  const {text,box,fade,path,link,button,petals,soundIcon}=tools;
+  const {text,box,fade,path,link,button,weather,soundIcon,stage}=tools;
   const {hero,opponent,slot,mode,level,time,rig}=ui;
   const rival=mode==='local'?'PLAYER 2':mode==='practice'?'DUMMY':'CPU';
-  ctx.drawImage(images.terrace,0,0,1280,720);
+  ctx.drawImage(images[stage.id],0,0,1280,720);
   ctx.fillStyle='#090e24a1';ctx.fillRect(0,0,1280,720);
   fade(0,210,'#090c1c');fade(540,263,'#06091b');
-  petals(time,33);
+  weather(time);
   const ids=[hero,opponent];
-  rig.begin();
+  rig.begin(stage);
   ids.forEach((id,i)=>{
     const x=i?980:300;
     const f=Duel.fighters[id];
@@ -43,7 +43,7 @@ function selection(ui,ctx,images,layer,tools){
   text('SELECT '+(slot?rival:'PLAYER 1'),640,406,18,'#ffda83','center',false);
   text('Click either fighter to switch',640,431,15,'#d9e0f7','center',false);
   Duel.fighters.forEach((f,i)=>{
-    const x=58+i*235,y=473,w=225,h=91;
+    const x=58+i*235,y=459,w=225,h=91;
     const focus=link('pick'+i,x,y,w,h,'Choose '+f.name);
     const owner=ids.indexOf(i);
     const border=focus||slot===owner?'#ffdb83':owner>=0?f.color:'#393e53';
@@ -57,16 +57,15 @@ function selection(ui,ctx,images,layer,tools){
   });
   ['cpu','local','practice'].forEach((key,i)=>{
     const x=168+i*173,label=['VS CPU','LOCAL 2P','TRAINING'][i];
-    const hot=link(key,x-80,594,160,54,label);
-    text(label,x,621,22,key===mode?'#ffcf61':hot?'#fff':'#aab1c4','center',false);
-    if(mode===key)box(x-48,644,96,3,'#ffcf61',null,1);
+    const hot=link(key,x-80,638,160,54,label);
+    text(label,x,665,22,key===mode?'#ffcf61':hot?'#fff':'#aab1c4','center',false);
+    if(mode===key)box(x-48,688,96,3,'#ffcf61',null,1);
   });
   if(mode==='cpu'){
-    const hot=link('level',639,592,200,60,'Change CPU difficulty');
-    text('‹   '+['EASY','NORMAL','HARD'][level]+'   ›',737,622,20,hot?'#ffcd52':'#fff','center',false);
+    const hot=link('level',639,636,200,60,'Change CPU difficulty');
+    text('‹   '+['EASY','NORMAL','HARD'][level]+'   ›',737,666,20,hot?'#ffcd52':'#fff','center',false);
   }
-  button('play',mode==='practice'?'START TRAINING':'START DUEL',874,588,338,70,true);
-  text('MOUNT HUA     /     SUNSET TERRACE',640,690,14,'#919ab1','center',false);
+  button('play',mode==='practice'?'START TRAINING':'START DUEL',874,631,338,70,true);
 }
 
 function technique(ctx,p,t,f,path){

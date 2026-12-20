@@ -14,7 +14,7 @@ const page = read('index.html')
     return '<script>' + source + '</script>';
   });
 assert.equal((page.match(/<script>/g)||[]).length, 5);
-assert.equal((page.match(/data:image\/webp/g)||[]).length, 2);
+assert.equal((page.match(/data:image\/webp/g)||[]).length, 4);
 assert(!/(?:src|href)="(?!data:|#)|url\((?!data:)/.test(page), 'Unbundled resource');
 const out = path.join(__dirname,'dist','Arc-Clash.html');
 fs.mkdirSync(path.dirname(out), {recursive:true});

@@ -10,6 +10,8 @@ Open `index.html` in a browser with the art folder and scripts beside it. Or run
 
 Click a fighter portrait, choose a mode, and start. The CPU difficulty button cycles between Easy, Normal and Hard. Local 2P requires a shared keyboard. In Training, the dummy recovers after a combo and you have unlimited focus. Touch devices have an on-screen pad for Player 1. Landscape is recommended.
 
+Choose an arena on fighter select in either edition. Sunset Terrace has drifting petals, Frostfang Ridge has blowing snow, and Wardrum Gate has rising embers under an eclipse. The 3D edition also changes the lighting on the fighters. Every stage uses the same combat rules. Rematches keep the current arena. The browser remembers the last selection when local storage is available.
+
 | Action | Player 1 | Player 2 |
 | --- | --- | --- |
 | Move | A / D | Left / Right |

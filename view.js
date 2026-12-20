@@ -1,4 +1,9 @@
 'use strict';
+const arenas=[
+  {id:'terrace',name:'Sunset Terrace',sky:0xfff8f4,bounce:0xe9d2f9,key:0xffebd2,rim:0xffcfac},
+  {id:'summit',name:'Frostfang Ridge',sky:0xe4f3ff,bounce:0xc0d8ff,key:0xfff9ed,rim:0x93e4ff},
+  {id:'siege',name:'Wardrum Gate',sky:0xffe5e0,bounce:0xffb196,key:0xffe3ca,rim:0xff7129}
+];
 function createView(canvas,layer,images){
   const ctx=canvas.getContext('2d'), mesh=window.loadFighters?null:Mesh.renderer(layer);
   const W=1280,H=720, white='#fff7e6',gold='#ffcd52',dark='#090d19';
@@ -42,6 +47,25 @@ function createView(canvas,layer,images){
   function render(ui){
     let buttons=[];
     const {screen,game:g,hover,hero,mode,level,time,muted,touch}=ui;
+    const stage=ui.stage||arenas[0];
+    function weather(t){
+      if(ui.reduced)return;
+      if(stage.id==='terrace')return petals(t,43);
+      const snow=stage.id==='summit';
+      ctx.save();
+      for(let i=0;i<84;i++){
+        const speed=.55+(i%7)*.19;
+        const u=((i*173+t*speed)%740)/740;
+        const x=(i*331+t*speed*(snow?2.4:.47))%1390-55+sin(i*29+t*.027)*18;
+        const y=snow?u*740-15:687-u*645;
+        ctx.globalAlpha=sin(PI*u)*(.52+.4*cos(i+t*.044));
+        ctx.fillStyle=snow?'#f5fdff':i%3?'#ffbf4f':'#ff6a26';
+        ctx.beginPath();
+        ctx.ellipse(x,y,speed*(snow?2.8:2.4),speed,snow?.39:-1.06,0,PI*2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
     const link=(id,x,y,w,h,label)=>{
       buttons.push({id,x,y,w,h,label});
       return id===hover;
@@ -62,12 +86,12 @@ function createView(canvas,layer,images){
         ...(muted?[[[4,-4],[12,4]],[[4,4],[12,-4]]]:[[[5,-5],[7,0],[5,5]],[[9,-9],[13,0],[9,9]]])]);
     }
     if((screen==='menu'||screen==='guide')&&ui.rig){
-      selection(ui,ctx,images,layer,{text,box,fade,path,link,button,petals,soundIcon});
+      selection(ui,ctx,images,layer,{text,box,fade,path,link,button,weather,soundIcon,stage});
     }else if(screen==='menu'||screen==='guide'){
       ctx.drawImage(images.rivals,0,0,W,H);
       fade(720,338,'#070c19');fade(720,515,'#070a14');
       fade(0,113,'#08081b88');
-      petals(time,23);
+      weather(time);
       ctx.save();ctx.translate(640,52);ctx.transform(1,0,-.19,1,0,0);
       ctx.shadowColor='#050516';ctx.shadowBlur=10;
       text('ARC',-24,0,49,white,'right',true,0,106);
@@ -106,7 +130,6 @@ function createView(canvas,layer,images){
       }
       const controls=link('help',210,597,231,49,'How to play');
       text('HOW TO PLAY',333,621,18,controls?gold:'#e4e4f2','center',false);
-      text('SELECT A FIGHTER  /  '+(mode==='local'?'TWO PLAYERS · ONE KEYBOARD':'MOUNT HUA  ·  SUNSET TERRACE'),640,689,14,'#999fb3','center',false);
     }else{
       const [a,b]=g.p;
       const zoom=1+Math.max(0,1-Math.abs(a.x-b.x)/640)*.25;
@@ -116,10 +139,22 @@ function createView(canvas,layer,images){
       const sx=x=>640+(x-mid)*zoom;
       const ground=touch?548:581;
       const camY=ground+shake*.5;
-      ctx.drawImage(images.terrace,-60+origin+shake,touch?-56:-28,1400,touch?786:767);
-      petals(g.tick,43);
+      const background=images[stage.id];
+      const left=-60+origin+shake;
+      if(stage.id==='terrace'){
+        ctx.drawImage(background,left,touch?-56:-28,1400,touch?786:767);
+      }else{
+        // Extend the sky behind the HUD so the peaks and eclipse stay in view.
+        const top=touch?48:78,x=-24+origin*.38+shake,w=1328;
+        const {naturalWidth:sw,naturalHeight:sh}=background;
+        const split=Math.round(sh*.27),skyHeight=Math.round(w*split/sw);
+        ctx.drawImage(background,0,0,sw,12,x,0,w,top);
+        ctx.drawImage(background,0,0,sw,split,x,top,w,skyHeight);
+        ctx.drawImage(background,0,split,sw,sh-split,x,top+skyHeight,w,H-top-skyHeight);
+      }
+      weather(g.tick);
       if(mesh)mesh.clear();
-      else ui.rig.begin();
+      else ui.rig.begin(stage);
       const hands=[];
       for(const p of g.p){
         const x=sx(p.x)+shake,y=camY-p.y*.89;
@@ -249,6 +284,27 @@ function createView(canvas,layer,images){
         ctx.restore();
       }
     }
+    if(screen==='menu'){
+      const y=ui.rig?564:663,h=ui.rig?54:48;
+      text('ARENA',101,y+h/2,17,'#c5cee2','center',false);
+      arenas.forEach((item,i)=>{
+        const x=156+i*355,w=345,selected=item===stage;
+        const hot=link('stage-'+item.id,x,y,w,h,'Arena: '+item.name);
+        ctx.save();
+        box(x,y,w,h,dark,null,8);ctx.clip();
+        ctx.drawImage(images[item.id],x,y-45,w,194);
+        const shade=ctx.createLinearGradient(x,y,x+w,y);
+        shade.addColorStop(0,'#04081800');shade.addColorStop(.48,'#05081bcc');shade.addColorStop(1,'#050819ef');
+        ctx.fillStyle=shade;ctx.fillRect(x,y,w,h);
+        text(item.name.toUpperCase(),x+w-18,y+h/2,21,selected?gold:white,'right',true,.08,w-105);
+        ctx.restore();
+        box(x,y,w,h,null,selected?gold:hot?white:'#474f66',8);
+        if(selected){
+          path([[x+8,y],[x+43,y],[x+38,y+h],[x,y+h]],gold);
+          path([[x+14,y+h/2],[x+20,y+h/2+6],[x+32,y+h/2-8]],null,dark,3);
+        }
+      });
+    }
     if(screen==='pause'||screen==='guide'||screen==='over'){
       buttons=[];backdrop();
       if(screen==='guide'){
@@ -268,7 +324,7 @@ function createView(canvas,layer,images){
       }else{
         const over=screen==='over';
         text(over?roster[g.p[g.winner].id].name.toUpperCase()+' WINS':'PAUSED',640,203,78,white,'center',true,.12);
-        text(over?g.wins.join('   /   '):'MOUNT HUA    /    SUNSET TERRACE',640,282,23,gold,'center',false);
+        text(over?g.wins.join('   /   '):stage.name.toUpperCase(),640,282,23,gold,'center',false);
         button(over?'play':'resume',over?'REMATCH':'RESUME',464,345,352,65,true);
         if(!over)button('restart','RESTART MATCH',464,425,352,58);
         button('menu','FIGHTER SELECT',464,over?425:498,352,58);

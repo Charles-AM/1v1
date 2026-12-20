@@ -177,7 +177,11 @@ window.loadFighters=async canvas=>{
     const model=fighter(await loader.parseAsync(bytes.buffer,''),models.length);
     models.push(model);scene.add(model.group);asset.data=null;
   }
-  return {faces,begin(){for(const m of models)m.group.visible=false;},
+  return {faces,begin(stage){
+      sky.color.setHex(stage.sky);sky.groundColor.setHex(stage.bounce);
+      key.color.setHex(stage.key);rim.color.setHex(stage.rim);
+      for(const m of models)m.group.visible=false;
+    },
     fight(p,...args){const m=models[p.id];m.group.visible=true;return m.draw(p,...args);},
     render(){renderer.render(scene,camera);}};
 };

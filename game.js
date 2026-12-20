@@ -6,7 +6,13 @@
     shake:0,game:null,touch,sparks:[]};
   const layer=document.createElement('canvas');
   layer.width=1280;layer.height=720;
-  const images={rivals:$('rivals'),terrace:$('terrace')};
+  const images={rivals:$('rivals')};
+  for(const stage of arenas)images[stage.id]=$(stage.id);
+  ui.stage=arenas[0];
+  try{
+    const saved=localStorage.getItem('arc-clash-arena');
+    ui.stage=arenas.find(stage=>stage.id===saved)||ui.stage;
+  }catch{} // Storage is optional for local files.
   const draw=createView($('arena'),layer,images);
   const inputs=[{},{}], buttons=$('buttons');
   const keys=[
@@ -15,6 +21,7 @@
   ];
   const held=new Map();
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  ui.reduced=reduced;
   let audio,returnTo='menu',last=0,accumulator=0,buttonState='',force=true;
   function sound(hz,stop,duration,type='sine',volume=.08){
     if(ui.muted||!audio)return;
@@ -78,7 +85,8 @@
   function change(screen){
     release();ui.hover=null;ui.screen=screen;force=true;
     $('pad').hidden=!(screen==='fight'&&touch);
-    $('live').textContent=screen==='fight'?Duel.fighters[ui.hero].name+' versus '+Duel.fighters[ui.opponent].name:
+    document.title='Arc Clash | '+(screen==='menu'?'Fighter Select':ui.stage.name);
+    $('live').textContent=screen==='fight'?Duel.fighters[ui.hero].name+' versus '+Duel.fighters[ui.opponent].name+' at '+ui.stage.name:
       screen==='over'?Duel.fighters[ui.game.p[ui.game.winner].id].name+' wins':screen;
     buttonState='';
   }
@@ -95,6 +103,11 @@
       returnTo=ui.screen;change('guide');
     }else if(id==='back')change(returnTo);
     else if(id==='level')ui.level=(ui.level+1)%3;
+    else if(id.startsWith('stage-')){
+      ui.stage=arenas.find(stage=>stage.id===id.slice(6));
+      $('live').textContent=ui.stage.name+' selected';
+      try{localStorage.setItem('arc-clash-arena',ui.stage.id);}catch{}
+    }
     else if(id==='side0'||id==='side1')ui.slot=Number(id[4]);
     else if(id.startsWith('pick')){
       const i=Number(id[4]);
@@ -110,13 +123,14 @@
   }
   // Transparent native buttons track the drawn controls at any canvas scale.
   function sync(items){
-    const state=items.map(it=>it.id+it.label).join('/');
+    const state=ui.stage.id+items.map(it=>it.id+it.label).join('/');
     if(state===buttonState)return;
     buttonState=state;
     buttons.replaceChildren();
     for(const {id,x,y,w,h,label} of items){
       const el=document.createElement('button');
       el.ariaLabel=label;el.dataset.id=id;
+      if(id.startsWith('stage-'))el.setAttribute('aria-pressed',String(id==='stage-'+ui.stage.id));
       Object.assign(el.style,{left:x/12.8+'%',top:y/7.2+'%',width:w/12.8+'%',height:h/7.2+'%'});
       el.onmouseenter=el.onfocus=()=>{ui.hover=id;force=true;};
       el.onmouseleave=el.onblur=()=>{ui.hover=null;force=true;};

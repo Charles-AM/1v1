@@ -162,3 +162,46 @@ test('every move renders through the active window and ultimate intro',()=>{
     }
   }
 });
+
+test('all arena choices render in both editions and cover the playfield on desktop and touch',()=>{
+  const fs=require('node:fs'),vm=require('node:vm'),noop=()=>{};
+  for(const full of [false,true]){
+    const context=vm.createContext({window:{loadFighters:full},Mesh:{renderer:()=>({clear:noop,view:noop,finish:noop})},
+      Models:{draw:()=>[0,0]}});
+    for(const name of ['combat','roster','selection','view']){
+      vm.runInContext(fs.readFileSync(__dirname+'/'+name+'.js','utf8'),context);
+    }
+    const game=vm.runInContext(full?'installRoster(Duel); Duel':'Duel',context);
+    const stages=vm.runInContext('arenas',context);
+    const images={rivals:{}};
+    const html=fs.readFileSync(__dirname+'/index.html','utf8');
+    for(const {id} of stages){
+      assert(html.includes('id="'+id+'" src="art/'+id+'.webp"'));
+      assert(fs.existsSync(__dirname+'/art/'+id+'.webp'));
+      images[id]={naturalWidth:1672,naturalHeight:941};
+    }
+    const paints=[],gradient=()=>({addColorStop:noop});
+    const pen=new Proxy({createLinearGradient:gradient,createRadialGradient:gradient,
+      drawImage:(...args)=>paints.push(args)},{get:(o,k)=>o[k]??noop});
+    const draw=context.createView({getContext:()=>pen},{},images);
+    let lighting;
+    const rig=full?{begin:s=>{lighting=s;},render:noop,fight:()=>[0,0],faces:game.fighters.map(()=>({}))}:null;
+    for(const stage of stages)for(const touch of [false,true]){
+      const ui={stage,rig,hero:0,opponent:1,slot:0,level:1,time:0,mode:'cpu',screen:'menu',touch,
+        game:game.create('cpu',0),shake:8,sparks:[]};
+      const picks=draw(ui).filter(item=>item.id.startsWith('stage-'));
+      assert.equal(picks.length,3);
+      assert(picks.some(p=>p.id==='stage-'+stage.id && p.label.includes(stage.name)));
+      ui.screen='fight';paints.length=0;draw(ui);
+      if(full)assert.equal(lighting,stage);
+      const strips=paints.filter(args=>args[0]===images[stage.id]);
+      let edge=0;
+      for(const args of strips){
+        const [x,y,w,h]=args.slice(-4);
+        assert(x<=0 && x+w>=1280 && y<=edge);
+        edge=y+h;
+      }
+      assert(edge>=720);
+    }
+  }
+});
