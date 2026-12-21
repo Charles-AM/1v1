@@ -160,7 +160,7 @@ function fighter(gltf,id,clip){
     sword?.reset();
     const a=p.attack,kind=a?.key,special=kind==='skill'||kind==='ult';
     const ultimate=kind==='ult',skill=kind==='skill';
-    const form=a?.form,sweep=form==='sweep',flying=form==='flying';
+    const form=a?.form,sweep=form==='sweep',flying=form==='flying',lowJab=id===1&&form==='lowJab';
     const parrying=form==='intercept',lunging=form==='lunge'||id===1&&kind==='skill';
     const rising=form==='uppercut'||id===1&&kind==='ult';
     const flow=gait(p,t);
@@ -239,7 +239,7 @@ function fighter(gltf,id,clip){
     }
     let ground=Infinity;
     for(const {s,front,arm,elbow,hand,thigh,shin,foot} of arms){
-      const attacking=front===jab&&!kick;
+      const attacking=front===(jab||lowJab)&&!kick;
 
       const jizo=id===2;
       let pitch=front?.71:.29,bend=front?1.43:1.96;
@@ -494,9 +494,17 @@ function fighter(gltf,id,clip){
       }
     }
     if(!portrait)blendPose(p,t,state);
-    // Use one stable guard for the two snap kicks, then animate the feet
-    // in stage space with a knee-leading chamber and a quick retraction.
-    const snapKick=id===1&&(sweep||flying)&&motion&&!portrait;
+    // Crouch beneath the usual jab while keeping both feet in place.
+    if(lowJab&&!portrait){
+      const u=ease(a.t/(a.m.wind*.65))*(1-ease((a.t-a.m.wind-a.m.active)/a.m.recovery));
+      for(const limb of arms){
+        limb.foot.getWorldPosition(tmp);
+        plantFoot(limb,tmp.x,tmp.y+65*unit,tmp.z,0,u);
+      }
+    }
+    // Keep the trunk up in flight. Compute the extension from the actual
+    // thigh and shin lengths instead of targeting a fixed, too-short reach.
+    const snapKick=id===1&&flying&&!portrait;
     let baseFloor;
     if(snapKick){
       const {lift,snap,land}=kickPhase(a);
@@ -504,23 +512,16 @@ function fighter(gltf,id,clip){
       arms[1].foot.getWorldPosition(baseR);
       hips.getWorldPosition(pelvis);
       baseFloor=min(baseL.y,baseR.y);
-      if(sweep){
-        // Move weight over the planted rear foot without translating that foot.
-        body.position.x=-16*unit*lift;
-        plantFoot(arms[1],baseR.x,baseR.y,baseR.z,0,lift);
-        const x=pelvis.x+mix(48,132,snap)*unit;
-        const y=baseFloor+mix(61,36,snap)*unit;
-        plantFoot(arms[0],x,y,baseL.z*.78,0,lift);
-      }else{
-        // Keep the trunk up in flight: the lead knee tucks, the rear foot
-        // extends toward the rival, then both legs unfold for touchdown.
-        const heightGate=ease(p.y/26);
-        const airLift=lift*heightGate;
-        const x=pelvis.x+mix(40,151,snap)*unit;
-        const y=baseFloor+mix(103,102,snap)*unit;
-        plantFoot(arms[1],x,y,baseR.z*.58,0,airLift,{x:.86,y:.72,z:.24});
-        plantFoot(arms[0],pelvis.x+34*unit,baseFloor+(83-19*snap)*unit,baseL.z,0,airLift*(1-.4*land));
-      }
+      const airLift=lift*ease(p.y/26);
+      const rear=arms[1];
+      rear.thigh.getWorldPosition(tmp);
+      const length=rear.shin.position.length()+rear.foot.position.length();
+      const target=tmp.clone().add(new T.Vector3(.995,-.08,.035).normalize().multiplyScalar(length*.998));
+      const x=mix(pelvis.x+40*unit,target.x,snap);
+      const y=mix(baseFloor+103*unit,target.y,snap);
+      const z=mix(baseR.z*.58,target.z,snap);
+      plantFoot(rear,x,y,z,0,airLift,{x:0,y:1,z:.16});
+      plantFoot(arms[0],pelvis.x+34*unit,baseFloor+(83-19*snap)*unit,baseL.z,0,airLift*(1-.4*land));
     }
     for(const {foot} of arms){
       foot.updateWorldMatrix(true,false);
@@ -590,10 +591,8 @@ function fighter(gltf,id,clip){
       }
     }
     // The captured uppercut uses the left hand. The procedural fallback uses the right.
-    const lead=rising&&clip?.uppercut?true:id===1&&form?form==='jab':jab;
-    // The supplied low sweep uses the lead leg, unlike our original rear-leg sweep.
-    const capturedSweep=id===1&&form==='sweep'&&motion;
-    const limb=arms[lotus?(lotus.leg??0):capturedSweep?0:kick||!lead?1:0];
+    const lead=rising&&clip?.uppercut?true:id===1&&form?form==='jab'||lowJab:jab;
+    const limb=arms[lotus?(lotus.leg??0):kick||!lead?1:0];
     const end=kick?limb.foot:limb.hand;
     const physical=!weapon&&a&&!parrying&&!(id===2&&special);
     if(physical&&rival&&rival.distance>0){
@@ -606,7 +605,10 @@ function fighter(gltf,id,clip){
         const surface=rival.guarding?44:sweep?39:24;
         const stop=(rival.distance-surface-(kick?21:lotus?18:13))/scale;
         const blend=ease((a.t-a.m.wind*.45)/(.45*a.m.wind));
-        if(kick)fitStrike(limb.thigh,limb.shin,end,stop,true,blend);
+        if(snapKick){
+          const over=max(0,tip.x-stop);
+          body.position.x-=over*blend;
+        }else if(kick)fitStrike(limb.thigh,limb.shin,end,stop,true,blend);
         else fitStrike(limb.arm,limb.elbow,end,stop,false,blend);
         if(lotus?.twin)fitStrike(arms[1].arm,arms[1].elbow,arms[1].hand,stop,false,blend);
       }

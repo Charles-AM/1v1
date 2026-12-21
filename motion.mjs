@@ -42,7 +42,7 @@ export function strikeSample(take,a){
 // private motion file. Older assets still work with procedural fallbacks.
 export function miroTake(clip,a){
   if(!a)return null;
-  if(a.form==='jab'||(!a.form&&a.key==='light'&&a.follow%2===0))return 'jab';
+  if(a.form==='jab'||a.form==='lowJab'||(!a.form&&a.key==='light'&&a.follow%2===0))return 'jab';
   if(a.key==='ult')return 'uppercut';
   if(a.key==='skill')return clip.ironRush?'ironRush':'cross';
   if(a.form==='riposte'&&!clip.riposte)return 'cross';
@@ -68,7 +68,7 @@ export function miroMotion(clip,bones,rest){
       ['body','sweep'].includes(p.reaction)?clip.hurtBody||clip.hurtHead:clip.hurtHead);
     const guard=!a&&!p.stun&&!p.dash&&!p.duck&&!p.y&&p.guarding&&clip.guard;
     const active=!ko&&!won&&!p.roll&&!p.stun&&!p.dash&&!p.guarding&&!p.duck&&
-      (!p.y||name==='flying')&&(lead||name==='sweep'||take?.frames||!a);
+      (!p.y||name==='flying')&&(lead||take?.frames||!a);
     const mode=ko||won?null:hurt?'hurt':guard?'guard':active?name||'idle':null;
     const enabled=!!mode;
     if(p!==lastPlayer||t<lastTick){
@@ -95,7 +95,7 @@ export function miroMotion(clip,bones,rest){
       // Settle on the raised guard rather than looping its entry animation.
       sample={frame:guard.impact+Math.sin(t*.075)*Math.min(3,guard.impact,frames.length-1-guard.impact),weight:1};
     }else if(active&&lead){sample=jabSample(clip,a);}
-    else if(active&&take?.frames&&mode!=='sweep'&&mode!=='flying'){frames=take.frames;sample=strikeSample(take,a);}
+    else if(active&&take?.frames&&mode!=='flying'){frames=take.frames;sample=strikeSample(take,a);}
     if(enabled)lastSample={sample,frames,motionName};
     else if(lastSample)({sample,frames,motionName}=lastSample);
     const frame=sample?Math.max(0,Math.min(frames.length-1,Math.floor(sample.frame))):0;
@@ -103,7 +103,7 @@ export function miroMotion(clip,bones,rest){
       const bone=joints[i],offset=4*i,leg=/Leg|Foot/.test(bone.name);
       q.fromArray(idle[tick+12],offset);
       if(wrap)q.slerp(next.fromArray(idle[tick-period+12],offset),wrap);
-      if(motionName==='sweep'||motionName==='flying')q.fromArray(jab[0],offset); // Stable guard; the rig drives the low kick.
+      if(motionName==='flying')q.fromArray(jab[0],offset); // Stable guard; the rig drives the jump kick.
       else if(i!==0&&!leg)q.slerp(next.fromArray(jab[0],offset),.56);
       if(sample){
         punch.fromArray(frames[frame],offset).slerp(next.fromArray(frames[Math.min(frame+1,frames.length-1)],offset),sample.frame-frame);

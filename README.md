@@ -80,7 +80,7 @@ Check out a previous checkpoint in a separate directory with `git worktree add .
 
 In the five-fighter build, tap away from the opponent twice within 16 frames (about a quarter second). Use ← ← when facing right and → → when facing left. Local Player 2 uses A or D. A single tap or a held direction still walks.
 
-Each double tap triggers one back roll lasting 0.6 seconds. The middle of the roll avoids ordinary light and heavy strikes. A sweep, skill or ultimate still connects if it reaches you. The roll shortens near the arena edge and shows **NO ROOM** at the wall. Training displays the recovery timer.
+Each double tap triggers one back roll lasting 0.6 seconds. The middle of the roll avoids ordinary light and heavy strikes. A low jab, skill or ultimate still connects if it reaches you. The roll shortens near the arena edge and shows **NO ROOM** at the wall. Training displays the recovery timer.
 
 ### Training and specials
 
@@ -135,14 +135,14 @@ Pick Miro as Player 1 in Training. He starts within jab range. Tap the keys in s
 | J, J, J | Jab, cross, rising uppercut. Launches the opponent. |
 | J, J, K | Jab, cross, roundhouse. Creates distance. |
 | K | Front kick |
-| Down + K | Simple low kick. A jumping rival avoids it. |
+| Down + J or Down + K | Crouching jab. A jumping rival avoids it. |
 | Up then K | Flying kick |
 | Double-tap toward the opponent, then J | Lunging punch |
 | Hold L and tap J just before a close strike | Intercept and counter |
 | I or J, J, I | Iron Rush. Drive forward with a straight punch. |
 | O or J, J, O | Mountain Breaker. Launch a rival with a rising blow. |
 
-The five-fighter build prefers the private `Miro.grounded.motion.json` beside the VRM files, falling back to `Miro.motion.json`. The grounded motion pack adds independent clips for front kick, flying kick, lunge, intercept, counter, Iron Rush, guard, and three hit reactions. Existing jab, cross, uppercut and roundhouse clips use the updated grounded takes. Mountain Breaker still uses the rising uppercut. The low kick and jumping front kick use the neutral captured guard with original procedural leg animation instead of the old sweep and flying clips. Low kick holds the rear foot in place. Early jump-kicks use a short hop, chamber, extension near apex, retraction and landing. Motion references: [Shotokan jumping front kick](https://www.youtube.com/watch?v=haZYWX-ZeFo) and [Ueshiro front snap kick notes](https://www.midtownkaratedojo.com/TFTW/thought.library/tho012405.htm). Walking, dash, duck, normal jump, roll and finish poses retain the current procedural animation and contact constraints. Both private motion files are excluded from git. No motion file means procedural poses throughout.
+The five-fighter build prefers the private `Miro.grounded.motion.json` beside the VRM files, falling back to `Miro.motion.json`. The grounded motion pack adds independent clips for front kick, flying kick, lunge, intercept, counter, Iron Rush, guard, and three hit reactions. Existing jab, cross, uppercut and roundhouse clips use the updated grounded takes. Mountain Breaker still uses the rising uppercut. The crouching jab reuses the captured jab and lowers the body over two planted feet. The jumping front kick uses the neutral captured guard with original procedural leg animation, extending toward the opponent using measured leg lengths instead of a fixed foot target. Early jump-kicks use a short hop, chamber, extension near apex, retraction and landing. Motion references: [Shotokan jumping front kick](https://www.youtube.com/watch?v=haZYWX-ZeFo) and [Ueshiro front snap kick notes](https://www.midtownkaratedojo.com/TFTW/thought.library/tho012405.htm). Walking, dash, duck, normal jump, roll and finish poses retain the current procedural animation and contact constraints. Both private motion files are excluded from git. No motion file means procedural poses throughout.
 
 ### Rebuilding the local motion file
 

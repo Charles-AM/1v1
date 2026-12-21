@@ -86,11 +86,11 @@ test('a blocked opening or a whiff never starts a finisher',()=>{
     assert.equal(g.p[1].hp,1000);
   }
 });
-test('sweep misses a jump, flying kick moves forward, double tap lunges toward the rival',()=>{
+test('low jab misses a jump, flying kick moves forward, double tap lunges toward the rival',()=>{
   for(const reverse of [false,true]){
     const g=spar(135,reverse);
     duel.step(g,{duck:true,press:'heavy'},{press:'jump'});
-    assert.equal(g.p[0].attack.form,'sweep');
+    assert.equal(g.p[0].attack.form,'lowJab');
     for(let i=0;i<25;i++)duel.step(g);
     assert.equal(g.p[1].hp,1000);
     const h=spar(200,reverse);
@@ -220,7 +220,7 @@ test('contact bends limbs without stretching bones or twisting the hand or foot'
 });
 
 test('close kicks create room during windup without displacing the target or extending reach',()=>{
-  for(const [id,key,form] of [[1,'heavy','front'],[1,'heavy','sweep'],[1,'heavy','roundhouse'],
+  for(const [id,key,form] of [[1,'heavy','front'],[1,'heavy','roundhouse'],
     [4,'heavy'],[4,'skill'],[4,'ult'],[4,'light','follow']]){
     for(const dir of [1,-1]){
       const g=duel.create('local',id),[p,q]=g.p;
@@ -312,15 +312,15 @@ test('back rolls honor walls, a held direction and the double tap window',()=>{
   assert(!g.p[0].roll);
 });
 
-test('the tucked phase evades a basic strike but sweeps and skills interrupt it',()=>{
-  for(const type of ['light','heavy','sweep','skill']){
+test('the tucked phase evades a basic strike but low jabs and skills interrupt it',()=>{
+  for(const type of ['light','heavy','lowJab','skill']){
     const g=duel.create('local',0,1,Math.random,1),[p,q]=g.p;
     g.phase='fight';p.x=550;q.x=685;
     duel.step(g,{left:true});duel.step(g);duel.step(g,{left:true});
     while(p.roll.t<9)duel.step(g);
     assert(p.roll.evading);
-    const key=type==='sweep'?'heavy':type;
-    const m=type==='sweep'?duel.fighters[1].karate.sweep:duel.moves[1][key];
+    const key=type==='lowJab'?'heavy':type;
+    const m=type==='lowJab'?duel.fighters[1].karate.lowJab:duel.moves[1][key];
     q.x=p.x+135;
     q.attack={key,m,t:m.wind,form:type,follow:0};
     duel.step(g);
@@ -993,7 +993,7 @@ test('Miro guard, flying kick and hurt layers use finite normalized rotations',(
   }
 });
 
-test('Miro low kick uses neutral bones instead of the old sweeping capture',()=>{
+test('Miro crouching jab uses the jab rather than the old sweep capture',()=>{
   const names=['J_Bip_C_Hips','J_Bip_C_Spine','J_Bip_L_Hand','J_Bip_R_Shoulder','J_Bip_L_UpperLeg'];
   const flat=[0,0,0,1],rot=[0,Math.sin(.5),0,Math.cos(.5)];
   const idle=Array.from({length:30},()=>names.flatMap(()=>flat));
@@ -1001,8 +1001,8 @@ test('Miro low kick uses neutral bones instead of the old sweeping capture',()=>
   const data={bones:names,idle,jab:idle,impact:5,sweep:{frames:Array.from({length:20},()=>capture),impact:8}};
   const bones=Object.fromEntries(names.map(name=>[name,{name,quaternion:new Quaternion()}]));
   const motion=miroMotion(data,bones,new Map(Object.values(bones).map(b=>[b,new Quaternion()])));
-  const p=duel.create('practice',1).p[0],m=duel.fighters[1].karate.sweep;
-  p.attack={key:'heavy',form:'sweep',m,t:m.wind+1};
+  const p=duel.create('practice',1).p[0],m=duel.fighters[1].karate.lowJab;
+  p.attack={key:'heavy',form:'lowJab',m,t:m.wind+1};
   motion.reset();motion.apply(p,0,false,false,false);
   for(const name of names.slice(2,4))assert(bones[name].quaternion.angleTo(new Quaternion())<1e-6);
   for(const name of [names[0],names[4]])assert(bones[name].quaternion.angleTo(new Quaternion())<1e-6);
@@ -1022,7 +1022,7 @@ test('Miro one-two is a complete two-punch combo without needing a third input',
 
 test('new snap kicks chamber before contact, extend at impact and retract before landing',async()=>{
   const {kickPhase}=await import('./miro-kicks.mjs');
-  for(const form of ['sweep','flying']){
+  for(const form of ['flying']){
     const m=duel.fighters[1].karate[form],a={form,m,t:0};
     assert.equal(kickPhase(a).lift,0);
     a.t=Math.floor((m.wind+1)*.48);
@@ -1045,5 +1045,17 @@ test('early Miro jump kick connects near the apex of a compact jump',()=>{
     assert(p.attack.used);
     assert(p.y>65&&p.y<120);
     assert(Math.abs(p.vy)<3);
+  }
+});
+
+test('both down attack inputs select a crouching jab without kick spacing',()=>{
+  for(const key of ['light','heavy'])for(const reverse of [true,false]){
+    const g=spar(138,reverse),p=g.p[0];
+    duel.step(g,{press:key,duck:true});
+    assert.equal(p.attack.form,'lowJab');
+    assert.equal(p.attack.kickGap,undefined);
+    for(let i=0;i<20&&!p.attack.used;i++)duel.step(g);
+    assert(p.attack.used);
+    assert.equal(g.p[1].hp,1000-duel.fighters[1].karate.lowJab.damage);
   }
 });

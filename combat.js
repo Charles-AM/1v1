@@ -55,11 +55,12 @@ const Duel = (() => {
       if(key==='light'){
         if(p.chain===2)form='uppercut';
         else if(p.chain===1)form='cross';
+        else if(!p.y&&input.duck)form='lowJab';
         else if(!p.y&&input.guard)form='intercept';
         else if(!p.y&&p.lungeUntil>=g.tick)form='lunge';
         else form='jab';
       }else if(key==='heavy'){
-        form=p.y?'flying':p.chain===2?'roundhouse':input.duck?'sweep':'front';
+        form=p.y?'flying':p.chain===2?'roundhouse':input.duck?'lowJab':'front';
       }
     }
     const lotus=fighters[p.id].lotus;
@@ -292,13 +293,13 @@ const Duel = (() => {
     if(d < -22 || d>a.m.reach)return false;
     if(q.dash>=6 && q.dash<=10)return false;
     if(a.form==='shin'&&q.y-p.y>45)return false;
-    if(q.duck>=.75 && (a.key==='light'&&a.form!=='shin'||a.form==='crescent'))return false;
+    if(q.duck>=.75 && (a.key==='light'&&a.form!=='shin'&&a.form!=='lowJab'||a.form==='crescent'))return false;
     const evade=q.attack;
     if(evade?.special?.slip&&evade.t>=4&&evade.t<=evade.m.wind&&a.key==='light')return false;
-    if(q.roll?.evading&&a.form!=='sweep'&&(a.key==='light'||a.key==='heavy'))return false;
+    if(q.roll?.evading&&a.form!=='sweep'&&a.form!=='lowJab'&&(a.key==='light'||a.key==='heavy'))return false;
     const height=q.y-p.y;
     if(a.special?.antiAir)return height>=-147&&height<=210;
-    if(a.form==='sweep')return q.y<38;
+    if(a.form==='sweep'||a.form==='lowJab')return q.y<38;
     if(a.form==='flying')return height>=-183&&height<=105;
     return height<=(a.key==='ult'?220:a.key==='heavy'?161:126) && height>=-147;
   }
@@ -316,7 +317,7 @@ const Duel = (() => {
     a.contactTick=a.t;
     if(a.special)a.contactAge=0;
     const height={palm:184,shin:65,palms:162,axe:187,crescent:217,fade:136,
-      jab:192,cross:215,uppercut:244,roundhouse:174,sweep:36,front:193,
+      jab:192,cross:215,uppercut:244,roundhouse:174,sweep:36,lowJab:114,front:193,
       flying:74,lunge:172,riposte:215}[a.form]??(fighters[p.id].karate?(key==='ult'?244:215):145);
     const y=shot?.height??a.special?.height??(key==='ult'&&fighters[p.id].lotus?174:height);
     const impact={key,attackId:p.id,x:shot?.x??q.x-dir*(q.guarding?46:24),
@@ -358,7 +359,7 @@ const Duel = (() => {
     }else if(a.form==='uppercut'){
       q.vy=12;q.y=Math.max(1,q.y);notice(p,'RISING FIST');
     }else if(a.form==='roundhouse')notice(p,'ROUNDHOUSE');
-    else if(a.form==='sweep')notice(p,'LOW KICK');
+    else if(a.form==='lowJab')notice(p,'LOW JAB');
     q.meter=Math.min(100,q.meter+damage*.12);p.meter=Math.min(100,p.meter+(m.cost?0:damage*.21));
     if(p.id===4 && (key==='skill'||key==='ult')){
       q.vy=key==='ult'?15:10;
