@@ -12,7 +12,7 @@ joints = [i for i, name in enumerate(bones) if name.endswith(
     ('_Hips', '_Spine', '_Chest', '_UpperChest', '_R_Shoulder',
      '_R_UpperArm', '_R_LowerArm', '_R_Hand'))]
 data = dict(bones=[bones[i] for i in joints], cuts={})
-for key, name in [('down','Downward Slash'), ('cross','Cross Slash'), ('power','Power Slash')]:
+for key, name in [('cross','Cross Slash'), ('sweep','Slash Combo')]:
     filename = name + '.fbx'
     if not (source / filename).is_file():
         continue
@@ -31,5 +31,5 @@ for key, name in [('down','Downward Slash'), ('cross','Cross Slash'), ('power','
     data['cuts'][key] = dict(frames=values, impact=contact-first)
     print(name, len(frames), 'frames; start, impact, end:', first, contact, last)
 if not data['cuts']:
-    raise FileNotFoundError('Expected Downward Slash.fbx, Cross Slash.fbx or Power Slash.fbx')
+    raise FileNotFoundError('Expected Cross Slash.fbx or Slash Combo.fbx')
 output.write_text(json.dumps(data, separators=(',', ':')))

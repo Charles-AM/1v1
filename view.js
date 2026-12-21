@@ -173,7 +173,8 @@ function createView(canvas,layer,images){
           const gap=(q.x-p.x)*p.face;
           // Let the sword reopen to its normal guard as knockback creates room.
           const distance=p.id===0?gap:Math.min(gap,p.attack?.contactDistance??Infinity);
-          const rival={distance:distance*zoom/scale,elevation:(q.y-p.y)*.89/scale,
+          const rival={distance:distance*zoom/scale,contact:(p.attack?.contactDistance??gap)*zoom/scale,
+            elevation:(q.y-p.y)*.89/scale,
             height:([278,296,304,286,273][q.id]||285)-q.duck*74,guarding:q.guarding};
           hands.push(ui.rig.fight(p,x,y,scale,g.tick,ko,!film?.hit&&g.winner===p.side,false,rival));
           continue;
@@ -346,14 +347,17 @@ function createView(canvas,layer,images){
           flying:'Flying kick',lunge:'Lunge',front:'Front kick',riposte:'Counter',skill:'Iron Rush',ult:'Mountain Breaker'};
         box(40,627,1200,77,'#090e20ef','#5b6588',13);
         text(f.karate?'ITTO-KAMI':f.name.toUpperCase(),72,650,22,gold,'left',true,.09);
-        const label=hit&&(f.karate?names[hit.form]:{skill:f.skill,ult:f.ultimate}[hit.form]);
+        const swordMove=f.sword&&hit&&(hit.form==='light'?['Thrust','Rising cut','Pierce'][hit.follow]:
+          hit.form==='heavy'?'Side slash':null);
+        const label=swordMove||hit&&(f.karate?names[hit.form]:{skill:f.skill,ult:f.ultimate}[hit.form]);
         text(hit?(label||hit.form).toUpperCase()+'    +'+hit.damage+' DMG':'LAND A STRIKE',72,679,16,white,'left',false,0,223);
         const paths=f.karate?[['J   J   J','UPPERCUT'],['J   J   K','ROUNDHOUSE'],['↓ + K','SWEEP'],['↑ + K','FLYING KICK'],['→ → J','LUNGE'],['L + J','COUNTER']]:
+          f.sword?[['J','THRUST'],['J   J','RISING CUT'],['J   J   J','PIERCE'],['K','SIDE SLASH'],['L','GUARD'],['U','DASH']]:
           [['J','LIGHT'],['K','HEAVY'],['L','GUARD'],['U','DASH'],['↑','JUMP'],['↓','DUCK']];
         paths.forEach(([keys,label],i)=>{
           const x=356+117*i;
           const lit=hit&&(f.karate?(['uppercut','roundhouse','sweep','flying','lunge','riposte'][i]===hit.form||
-            i<2&&['jab','cross'].includes(hit.form)):hit.form===label.toLowerCase());
+            i<2&&['jab','cross'].includes(hit.form)):(swordMove||hit.form).toUpperCase()===label);
           text(f.karate&&i===4&&a.face<0?'← ← J':keys,x,651,20,lit?gold:white,'center',false);
           text(label,x,678,13,lit?gold:'#b1bfdc','center',false);
         });
@@ -424,7 +428,8 @@ function createView(canvas,layer,images){
          'Down + K   Sweep      •      Jump + K   Flying kick      •      Double-tap forward + J   Lunge',
          'L + J   Timed counter      •      Double-tap away from your rival to roll backward.',
          'I   Iron Rush (30) breaks weakened guards.      O   Mountain Breaker (100).      Try J J I.'
-        ]:['Hold Down to duck under light attacks. Time your guard before impact to parry.',
+        ]:[roster[hero].sword?'J   Thrust      •      J J   Rising cut      •      J J J   Pierce      •      K   Side slash':
+         'Hold Down to duck under light attacks. Time your guard before impact to parry.',
          ui.rig?'Double-tap away from your rival to roll back. Skills cost 30 focus. Ultimates cost 100.':
          'Chain light hits into a finisher. A skill costs 30 focus. An ultimate costs 100.',
          ui.rig?'I   '+roster[hero].skill+'   •   '+roster[hero].special.help:'Nari lunges with Petal Step. Ren attacks from range with Echo Seal.',

@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {swordSample} from './sword.mjs';
+import {swordSample,restingReach} from './sword.mjs';
 import {makeWeapon} from './weapons.mjs';
 import {fitStrike} from './contact.mjs';
 import {miroMotion,swordMotion} from './motion.mjs';
@@ -120,7 +120,7 @@ function fighter(gltf,id,clip){
     const release=a?ease((a.t-a.m.wind*snap)/(a.m.wind*(1-snap))):0;
     const recover=a?ease((a.t-a.m.wind-a.m.active)/(a.m.recovery*.88)):0;
     const close=rival?ease((225-rival.distance)/75):0;
-    const guardAngle=mix(.62+guard*.67,1.47,close);
+    const guardAngle=guard?1.33:.07+.02*close;
     const cut=id===0&&a?swordSample(a,guardAngle):null;
     const strike=cut?cut[1]:release*(1-recover),load=cut?cut[0]:wind*(1-release);
     const kick=!!a?.kickGap;
@@ -264,6 +264,14 @@ function fighter(gltf,id,clip){
         knee=mix(knee,front?1.32:.22,strike);
         lift=mix(lift,front?1.17:-.75,strike);
       }
+      if(cut&&!air&&!special){
+        // Pick up the rear foot to make space, then drive onto the front knee.
+        const retreat=a.step?sin(PI*min(1,a.t/Math.floor(a.m.wind*.56))):0;
+        const drive=strike*(kind==='heavy'||a.follow===2?.95:.64);
+        lift=mix(lift,front?1.08:-.34,drive);
+        knee=mix(knee,front?1.23:.23,drive);
+        if(!front){knee+=.53*retreat;lift+=.19*retreat;}
+      }
       if((ultimate||skill)&&!kick){
         lift=mix(lift,front?1.38:.68,gather);
         knee=mix(knee,1.92,gather);
@@ -305,11 +313,11 @@ function fighter(gltf,id,clip){
       body.position.x=-min(75,max(0,room))*set*(1-reset)*height/heightPx;
     }
     if(weapon){
-      if(sword&&cut&&rival&&rival.distance>0){
+      if(cut&&rival&&rival.distance>0){
         // Leave enough blade between the guard and target on a crowded swing.
         const {arm,elbow,hand}=arms[1];
-        const margin=(a.blocked??rival.guarding)?93:73;
-        const blend=ease(a.t/5)*ease((a.m.total-a.t)/7);
+        const margin=(a.blocked??rival.guarding)?133:111;
+        const blend=(a.follow?1:ease(a.t/5))*ease((a.m.total-a.t)/7);
         fitStrike(arm,elbow,hand,max(36,rival.distance-margin)*height/heightPx,false,blend);
       }
       weapon.position.copy(arms[1].hand.localToWorld(tmp.set(-.073,-.025,.006)));
@@ -319,13 +327,18 @@ function fighter(gltf,id,clip){
         let angle=cut?cut[4]:guardAngle;
         const scale=heightPx/height;
         const blocked=a?.blocked??rival?.guarding;
-        const room=rival?rival.distance-(blocked?40:18):Infinity;
+        const distance=rival?.distance??Infinity;
+        // Never extend into knockback. Release the distance constraint as
+        // the hilt comes home so idle guard resumes without a jump.
+        const limit=rival&&a?.contactDistance!=null?mix(min(distance,rival.contact??a.contactDistance),distance,
+          ease((a.t-a.cutImpact)/(a.m.total-a.cutImpact))):distance;
+        const room=limit-(blocked?40:18);
         const reach=weapon.userData.tip.x*scale;
         if(angle<0)angle=max(angle,-Math.asin(min(1,max(0,(weapon.position.y*scale-8)/reach))));
-        const projection=(room-weapon.position.x*scale)/reach;
-        const turn=Math.acos(max(.19,min(.99,projection)));
-        const drawn=cut&&a.follow===2&&kind==='light'?load*.46:0;
-        const yaw=mix(.075,min(1.4,turn+drawn),cut?ease((a.m.total-a.t)/5)*(a.follow?1:ease(a.t/4)):0);
+        const available=reach*cos(angle);
+        const extension=cut?cut[6]:restingReach;
+        const length=min(available*.99,room-weapon.position.x*scale);
+        const yaw=Math.acos(max(.23,min(.99,length/available-(1-extension)*.86)));
         weapon.rotation.set(cut?cut[5]:.08,-yaw,angle,'YZX');
       }else{
         const stance=-.8+(ultimate?1.45:skill?1.09:.9)*strike;

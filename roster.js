@@ -20,7 +20,10 @@ function installRoster(duel){
     {height:221,antiAir:true,help:'Catch jumping rivals with a rising kick.'}
   ];
   duel.fighters.forEach((f,i)=>f.special=specials[i]);
-  duel.fighters[0].sword=true;
+  // Preferred center gaps. A clean follow-up can step into the opening
+  // left by the last hit, while the initial thrust retains its normal reach.
+  duel.fighters[0].sword={light:184,heavy:210,skill:198,ult:218};
+  duel.fighters[0].followCut={...duel.moves[0].light,drive:36};
   // Keep the variants separate from the four base buttons and from classic Ren.
   // Center separation for an extended leg, including the foot and the
   // opponent's near surface. Distances are in unzoomed arena pixels.

@@ -48,7 +48,7 @@ async function full(){
     assert.deepEqual(clip.bones,['J_Bip_C_Hips','J_Bip_C_Spine','J_Bip_C_Chest','J_Bip_C_UpperChest',
       'J_Bip_R_Shoulder','J_Bip_R_UpperArm','J_Bip_R_LowerArm','J_Bip_R_Hand']);
     for(const [key,{frames,impact}] of Object.entries(clip.cuts)){
-      assert(['down','cross','power'].includes(key));
+      assert(['down','cross','power','sweep'].includes(key));
       assert(Number.isInteger(impact)&&impact>0&&impact<frames.length-1);
       assert(frames.every(f=>f.length===clip.bones.length*4&&f.every(Number.isFinite)));
       console.log('Nari:',key,frames.length,'frames');

@@ -31,7 +31,8 @@ const Duel = (() => {
   function reset(g){
     g.p=[player(g.hero,0),player(g.opponent,1)];
     if(g.mode==='practice'&&fighters[g.hero].training){
-      g.p[0].x=563;g.p[1].x=717;
+      const half=(fighters[g.hero].sword?.light??154)/2;
+      g.p[0].x=640-half;g.p[1].x=640+half;
     }
     g.phase=g.mode==='practice'?'fight':'intro';
     g.delay=g.phase==='intro'?102:0;
@@ -60,7 +61,8 @@ const Duel = (() => {
         form=p.y?'flying':p.chain===2?'roundhouse':input.duck?'sweep':'front';
       }
     }
-    const m=style?.[form]||moves[p.id][key];
+    const follow=p.chain&&key==='light'&&fighters[p.id].followCut;
+    const m=follow||style?.[form]||moves[p.id][key];
     if(p.meter<m.cost){
       notice(p,'NEED '+m.cost+' FOCUS');
       return;
@@ -74,8 +76,15 @@ const Duel = (() => {
       // Time the cut for the expected meeting point during a moving attack.
       // Include the fading push from the last hit when chaining at max range.
       const q=g.p[1-p.side],start=Math.floor(m.wind*.56);
+      // Take a short step back only when already crowded. A late approach
+      // by the defender can still jam the swing or trap Nari at the wall.
+      const spacing=fighters[p.id].sword[key];
+      const room=p.face===1?p.x-wall:1280-wall-p.x;
+      const retreat=(spacing-(q.x-p.x)*p.face)*(key==='light'?.5:1);
+      const step=p.y?0:clamp(retreat,0,Math.min(room,start*6));
+      Object.assign(p.attack,{spacing,step});
       const drift=(q.vx-p.vx)*(1-.8**(m.wind+1))/.2;
-      const gap=(q.x-p.x+drift)*p.face;
+      const gap=(q.x-p.x+drift)*p.face+step;
       const steps=Math.ceil((gap-m.reach)*(m.wind+m.active-start)/m.drive);
       p.attack.cutImpact=clamp(start+steps,m.wind+1,m.wind+m.active);
     }

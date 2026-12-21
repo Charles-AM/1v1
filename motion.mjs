@@ -107,9 +107,11 @@ export function swordMotion(clip,bones,rest){
   }
   function layer(a,amount){
     const contact=a.cutImpact??a.m.wind+1;
-    const enter=smooth(a.t/(contact*.64));
+    const enter=smooth(a.t/(contact*(a.key==='heavy'?.95:.64)));
     if(a.previousCut&&enter<1)layer(a.previousCut,amount*(1-enter));
-    const key=a.key==='heavy'?'power':a.key!=='light'||a.follow===2?null:a.follow?'cross':'down';
+    // The opening and finishing thrusts use straight-line extension.
+    // Never reintroduce the overhead strike from an older motion file.
+    const key=a.key==='heavy'?'sweep':a.key==='light'&&a.follow===1?'cross':null;
     const take=key&&clip.cuts[key];
     if(!take)return;
     const tail=Math.max(0,(a.t-contact)/(a.m.total-contact));

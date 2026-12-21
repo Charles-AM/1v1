@@ -440,7 +440,7 @@ test('Nari carries each confirmed cut into the next from either side',()=>{
         hits.push(a.key);
         assert.equal(a.t,a.cutImpact);
         const angle=t=>swordSample({...a,t},1.47)[4];
-        if(a.follow===0)assert(angle(a.t-1)>angle(a.t+1));
+        if(a.follow===0)assert(Math.abs(angle(a.t-1)-angle(a.t+1))<.02);
         if(a.follow===1)assert(angle(a.t-1)<angle(a.t+1));
       }
     }
@@ -496,19 +496,49 @@ test('optional sword captures use contact timing, blend through cancels and rele
   const rest=new Map(Object.values(bones).map(b=>[b,b.quaternion.clone()]));
   const frame=angle=>names.flatMap(name=>name==='arm'?[Math.sin(angle/2),0,0,Math.cos(angle/2)]:[0,0,0,1]);
   const take=sign=>({frames:[frame(0),frame(sign),frame(sign*.8),frame(0)],impact:1});
-  const rig=swordMotion({bones:names,cuts:{down:take(1),cross:take(-1)}},bones,rest);
+  const rig=swordMotion({bones:names,cuts:{down:take(1),power:take(1),cross:take(1),sweep:take(-1)}},bones,rest);
   const pose=a=>{rig.reset();rig.apply(a);return bones.arm.quaternion.x;};
-  const first={key:'light',follow:0,t:12,cutImpact:12,m:duel.moves[0].light};
+  const first={key:'light',follow:1,t:12,cutImpact:12,m:duel.moves[0].light};
   const x=pose(first);
   assert(x>.4);
   assert.equal(pose(first),x);
-  const second={...first,previousCut:first,follow:1};
+  const second={...first,previousCut:first,key:'heavy',m:duel.moves[0].heavy,follow:2};
   assert.equal(pose({...second,t:0}),x);
   assert.equal(pose(second),-x);
   assert.equal(pose({...second,t:second.m.total}),0);
-  for(const key of ['heavy','skill','ult']){
+  for(const key of ['light','skill','ult']){
     assert.equal(pose({key,m:duel.moves[0][key],t:duel.moves[0][key].wind+1}),0);
   }
   assert.equal(pose({...first,follow:2}),0);
   assert.equal(pose(null),0);
+});
+
+test('Nari steps away without moving a stationary target or escaping through a wall',()=>{
+  for(const face of [-1,1])for(const key of ['light','heavy','skill','ult']){
+    for(const pinned of [false,true]){
+      const g=duel.create('practice',0),[p,q]=g.p;
+      p.face=face;p.x=pinned?(face===1?93:1187):640;
+      const start=p.x,other=q.x=p.x+face*135;
+      for(let t=0;t<80&&!p.attack?.used;t++){
+        duel.step(g,t?{}:{press:key});
+        assert.equal(q.x,other);
+      }
+      assert(p.attack.used);
+      if(pinned)assert.equal(p.x,start);
+      else assert((start-p.x)*face>=(key==='light'?20:40));
+    }
+  }
+});
+
+test('straight thrusts extend level and slashes sweep across at torso height',()=>{
+  for(const [key,follow] of [['light',0],['light',1],['light',2],['heavy',0],['ult',0],['skill',0]]){
+    const m=duel.moves[0][key],a={key,follow,m};
+    const frames=Array.from({length:m.total+1},(_,t)=>swordSample({...a,t},.2));
+    const hit=m.wind+1,ready=Math.floor(hit*.5);
+    assert(frames.every(f=>Math.abs(f[4])<.65));
+    assert.equal(frames[hit][6],1);
+    assert(frames[ready][6]<.7);
+    if(key==='light'&&follow!==1)assert(Math.abs(frames[hit][4])<.05);
+    else assert(frames[hit+4][4]>frames[hit-4][4]);
+  }
 });

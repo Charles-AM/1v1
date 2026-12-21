@@ -27,9 +27,8 @@ const cuts={};
 // Frames in the 30 Hz original. Isolate each swing and omit root movement.
 // Stretch the fast transitions independently to suit the fighting game clock.
 for(const [key,name,first,hit,last] of [
-  ['down','Sword_Combo_A',18,24,32],
   ['cross','Sword_Combo_A',5.7,7.25,9.2],
-  ['power','Sword_Slam',10,18,22]
+  ['sweep','Sword_Sweep',9.5,13,14.35]
 ]){
   const anim=AnimationClip.findByName(animations,name);
   assert(anim&&anim.duration>=last/30,'Missing sword take: '+name);

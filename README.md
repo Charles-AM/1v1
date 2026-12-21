@@ -133,9 +133,9 @@ npm test
 
 ### Nari sword motion playtest
 
-The local 3D build reads an optional `Nari.motion.json` alongside the character models. In Training, tap J for the descending cut, J again on hit for the rising return, or K for a heavy slam. J, J, J ends with the original thrust. The special and ultimate retain their own choreography.
+The local 3D build reads an optional `Nari.motion.json` alongside the character models. In Training, use J for a straight thrust, J again after it lands for a rising cut, then J for a lunging pierce or K for a broad side slash. K also works on its own. Nari steps back when crowded, with a shorter retreat on J. A wall limits the step. The extra forward travel on a confirmed light combo lets her follow knockback.
 
-The current playtest adapts two sections of Sword_Combo_A and the overhead Sword_Slam from [Quaternius Universal Animation Library 2](https://quaternius.com/packs/universalanimationlibrary2.html), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Use the [animation-only DEF skeleton conversion](https://github.com/marginsystems/the-lost-storm/blob/5f407c6f696de16d46b4bbe8dce62dd85b43cf63/public/models/animations/combat.glb) as input. The importer samples the original 30 Hz timeline and transfers eight torso and sword-arm joints into Nari’s rest pose. Only the three trimmed sequences go into the local build.
+The current playtest adapts a rising section of Sword_Combo_A and the horizontal Sword_Sweep from [Quaternius Universal Animation Library 2](https://quaternius.com/packs/universalanimationlibrary2.html), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Use the [animation-only DEF skeleton conversion](https://github.com/marginsystems/the-lost-storm/blob/5f407c6f696de16d46b4bbe8dce62dd85b43cf63/public/models/animations/combat.glb) as input. The importer samples the original 30 Hz timeline and transfers eight torso and sword-arm joints into Nari’s rest pose. Only the two trimmed sequences go into the local build. Straight thrusts use the authored arm and blade trajectory. Earlier files with downward strikes skip those tracks.
 
 ```sh
 node bake_sword.mjs ../Nari.vrm /path/to/combat.glb ../Nari.motion.json
@@ -149,9 +149,8 @@ This alternative produces the same motion file. Keep a separate copy if you want
 
 | Description | Local filename | Input |
 | --- | --- | --- |
-| Sword And Shield Downward Slash | `Downward Slash.fbx` | J |
 | Sword And Shield Cross Slash | `Cross Slash.fbx` | J, J |
-| Sword And Shield Power Slash | `Power Slash.fbx` | K |
+| Sword And Shield Slash Combo (trim to a side cut) | `Slash Combo.fbx` | K |
 
 One clip is enough. The browser uses the authored sword animation for missing moves. The captured torso and right arm blend with Nari’s existing footwork and free hand. The game controls blade clearance, hit timing, combo windows and recovery.
 
