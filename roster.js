@@ -67,7 +67,7 @@ function installRoster(duel){
   }
   duel.moves.splice(1,1,
     {light:m(7,4,15,149,55,15,4,19),heavy:m(16,6,21,166,150,25,14,46),
-     skill:m(13,7,21,165,127,24,17,264,30),ult:{...m(14,41,25,190,420,36,18,180,100),barrage:{interval:8,damage:[48,48,48,48,48,180]}}},
+     skill:m(13,7,21,165,127,24,17,264,30),ult:{...m(14,47,25,190,420,36,18,180,100),barrage:{offsets:[0,8,16,24,32,46],damage:[48,48,48,48,48,180]}}},
     {light:cast(10,21,540,16,6,0,{kind:'dart',hand:114,height:239,speed:24,interval:1,damage:[57],guard:[16]}),
      heavy:cast(22,32,665,24,10,0,{kind:'lance',hand:90,height:162,speed:21,interval:1,damage:[132],guard:[49]}),
      skill:cast(16,29,710,22,6,30,{kind:'bolt',hand:92,height:174,speed:23,interval:6,arc:[27,-23,0],damage:[28,28,42],guard:[9,9,13]}),

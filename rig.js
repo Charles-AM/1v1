@@ -161,12 +161,14 @@ function fighter(gltf,id,clip){
     const original=p.attack;
     let a=original;
     if(original?.m.barrage){
-      const {m,t}=original,interval=m.barrage.interval,count=m.barrage.damage.length;
-      const index=Math.max(0,Math.min(count-1,Math.floor((t-m.wind+interval/2-1)/interval)));
-      const peak=m.wind+index*interval+1;
+      const {m,t}=original,offsets=m.barrage.offsets,count=offsets.length;
+      // Split the strike timeline at the midpoint between adjacent impacts.
+      let index=0;
+      while(index<count-1&&t>=m.wind+1+(offsets[index]+offsets[index+1])/2)index++;
+      const peak=m.wind+offsets[index]+1;
       const last=index===count-1;
-      const wind=index===0?m.wind:interval/2-1;
-      const recovery=last?m.recovery:interval/2;
+      const wind=index===0?m.wind:(offsets[index]-offsets[index-1])/2-1;
+      const recovery=last?m.recovery:(offsets[index+1]-offsets[index])/2;
       const local=Math.max(0,Math.min(wind+1+recovery, t-peak+wind+1));
       a={...original,form:last?'uppercut':index%2?'cross':'jab',key:last?'ult':'light',
         m:{...m,wind,active:1,recovery,total:wind+1+recovery},t:local,follow:index%2};
@@ -507,7 +509,7 @@ function fighter(gltf,id,clip){
       }
     }
     if(!portrait)blendPose(p,t,state);
-    // A single forward flip around the hips, only on an uncommitted jump.
+    // A single directional flip around the hips, only on an uncommitted jump.
     if(id===1&&p.flip&&!a&&!p.stun&&!ko&&!won&&!portrait){
       const u=ease((p.flip.age-5)/34);
       const tuck=ease((p.flip.age-3)/9)*(1-ease((p.flip.age-30)/9));
@@ -526,12 +528,21 @@ function fighter(gltf,id,clip){
       // Rotate about the current pelvis, not the floor or scene root.
       body.updateMatrixWorld(true);
       hips.getWorldPosition(pelvis);
-      body.rotation.z=-2*PI*u;
+      body.rotation.z=-2*PI*u*(p.flip.direction||1);
       body.updateMatrixWorld(true);
       hips.getWorldPosition(tmp);
       body.position.copy(pelvis).sub(tmp);
       arms[0].hand.getWorldPosition(tip);
       return;
+    }
+    // A distinct loaded uppercut after the five straight punches.
+    if(id===1&&original?.m.barrage&&ultimate&&!portrait){
+      const coil=sin(PI*min(1,a.t/(a.m.wind+1)));
+      spine.rotateX(.23*coil);
+      for(const limb of arms){
+        limb.foot.getWorldPosition(tmp);
+        plantFoot(limb,tmp.x,tmp.y+36*unit,tmp.z,0,coil);
+      }
     }
     // Crouch beneath the usual jab while keeping both feet in place.
     if(lowJab&&!portrait){
@@ -639,7 +650,8 @@ function fighter(gltf,id,clip){
       const drive=ease((a.t-a.m.wind*.4)/(a.m.wind*.6))*(1-ease((a.t-a.m.wind-a.m.active)/(a.m.recovery*.55)));
       limb.arm.getWorldPosition(tmp);
       const length=limb.elbow.position.length()+limb.hand.position.length();
-      const direction=new T.Vector3(powerJab?.52:.998,powerJab?.85:-.045,.025).normalize();
+      const angle=powerJab?mix(-.6,1.22,ease(a.t/(a.m.wind+1))):-.045;
+      const direction=new T.Vector3(cos(angle),sin(angle),.025).normalize();
       const target=tmp.clone().addScaledVector(direction,length*.998);
       plantFoot({thigh:limb.arm,shin:limb.elbow,foot:limb.hand,front:true},target.x,target.y,target.z,0,drive,{x:0,y:-1,z:.14});
     }

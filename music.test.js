@@ -81,7 +81,7 @@ test('ultimate charge is audible and the contact frame is silent in both builds'
   }
 });
 
-test('Miro I has normal strike impact only; O stays silent',()=>{
+test('Miro I and each O barrage hit use ordinary punch impact without activation audio',()=>{
   const fs=require('node:fs'),vm=require('node:vm');
   const source=fs.readFileSync(__dirname+'/game.js','utf8'),sounds=[],ducks=[];
   const ui={sparks:[],shake:0,rig:true};
@@ -96,6 +96,10 @@ test('Miro I has normal strike impact only; O stays silent',()=>{
   play('skill','hit');const impact=sounds.splice(0);
   play('light','hit');assert.deepEqual(sounds.splice(0),impact);
   assert(impact.length>0);
+  for(let i=0;i<6;i++){
+    context.effects({p:[{id:1}],events:[{key:'ult',type:'hit',side:0,x:0,y:0,barrage:true,finisher:i===5}]});
+    assert.deepEqual(sounds.splice(0),impact);
+  }
   assert(!ui.sparks.some(s=>['#aed9ff','#528aff'].includes(s.color)));
   play('light','hit');play('heavy','swing');assert(sounds.length>0);
 });

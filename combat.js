@@ -226,7 +226,7 @@ const Duel = (() => {
         p.dash=12;p.dashDir=dir||p.face;p.dashDelay=41;
         p.guarding=false;p.buffer=null;event(g,'dash',p);
       }else if(key==='jump'&&!p.y){
-        p.vy=karate?15.8:17.5;p.y=1;p.flip=karate?{age:0}:null;p.buffer=null;p.guarding=false;
+        p.vy=karate?15.8:17.5;p.y=1;p.flip=karate?{age:0,direction:dir===-p.face?-1:1}:null;p.buffer=null;p.guarding=false;
       }else if(moves[p.id][key]){
         begin(g,p,key,input);p.buffer=null;
         if(previousCut)p.attack.previousCut=previousCut;
@@ -295,8 +295,8 @@ const Duel = (() => {
     if(!a||a.m.volley||a.t<a.m.wind||a.t>=a.m.wind+a.m.active)return false;
     const barrage=a.m.barrage;
     if(barrage){
-      const index=(a.t-a.m.wind)/barrage.interval;
-      if(!Number.isInteger(index)||index>=barrage.damage.length||index>0&&!a.barrageLanded)return false;
+      const index=barrage.offsets.indexOf(a.t-a.m.wind);
+      if(index<0||index>0&&!a.barrageLanded)return false;
     }else if(a.used)return false;
     const d=(q.x-p.x)*p.face;
     if(d < -22 || d>a.m.reach)return false;
@@ -320,7 +320,7 @@ const Duel = (() => {
   function resolve(g,p,q,a,shot){
     const {key,m}=a,dir=shot?.dir??p.face;
     const barrage=m.barrage;
-    const index=barrage?(a.t-m.wind)/barrage.interval:0;
+    const index=barrage?barrage.offsets.indexOf(a.t-m.wind):0;
     const intermediate=shot&&!shot.last||barrage&&index<barrage.damage.length-1;
     const powerDamage=barrage?barrage.damage[index]:m.damage;
     a.used=true;
@@ -386,7 +386,7 @@ const Duel = (() => {
     if(g.mode==='practice'&&!p.side){
       g.lastHit={form:a.form||a.key,damage:a.totalDamage,follow:a.follow,tick:g.tick};
     }
-    stagger(q,a.guardBroken?44:intermediate?(m.volley?.interval??barrage.interval)+4:m.stun);
+    stagger(q,a.guardBroken?44:intermediate?(m.volley?.interval??(barrage.offsets[index+1]-barrage.offsets[index]))+4:m.stun);
     q.reaction=barrage&&intermediate?'body':fighters[p.id].karate&&key==='ult'?'uppercut':a.special?.antiAir?'uppercut':
       a.special?.rush?'roundhouse':a.form;
     g.freeze=intermediate?2:key==='ult'?12:key==='light'?4:7;

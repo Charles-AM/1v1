@@ -1120,3 +1120,13 @@ test('all fighters start with 1500 health and practice restores the new maximum'
     g.p[1].hp=10;duel.step(g);assert.equal(g.p[1].hp,1500);
   }
 });
+
+test('jump selects backward or forward rotation relative to opponent on either side',()=>{
+  for(const face of [1,-1])for(const direction of [1,-1]){
+    const g=spar(350,face===-1),p=g.p[0];
+    duel.step(g,{press:'jump',[direction*face===1?'right':'left']:true});
+    assert.equal(p.flip.direction,direction);
+    for(let i=0;i<20;i++)duel.step(g);
+    assert.equal(p.flip.direction,direction);
+  }
+});
