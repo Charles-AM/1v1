@@ -1,14 +1,28 @@
 'use strict';
+// Quick push on confirmed hits. Ease back before the next neutral exchange.
+function impactFrame(g,reduced){
+  if(reduced||!g.closeHit||g.ultimateHit)return 0;
+  const {age,force}=g.closeHit;
+  const ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
+  const distance=Math.abs(g.p[0].x-g.p[1].x);
+  const ground=1-ease(Math.max(g.p[0].y,g.p[1].y)/140);
+  return force*ground*(1-ease((distance-280)/230))*ease((age+1)/5)*(1-ease((age-6)/18));
+}
+
 // Cinematic effects run from simulation frames. The impact clock keeps advancing
 // during hit-stop, while both characters hold their contact poses.
 function ultimateFrame(g,reduced){
   const hit=g.ultimateHit;
   const p=hit?g.p[hit.side]:g.p.find(p=>p.attack?.key==='ult');
-  if(!p||(!hit&&g.phase!=='fight'))return null;
+  if(!p||(!hit&&(g.phase!=='fight'||p.attack.finished)))return null;
   const a=p.attack,age=hit?.age??0,clamp=x=>Math.min(1,Math.max(0,x));
   const intro=hit?0:a.t<=1?clamp((22-g.freeze)/22):1;
   const charge=hit?1:clamp(a.t/a.m.wind);
-  const fade=hit?clamp((44-age)/21):clamp(1-(a.t-a.m.wind)/(a.used?5:13));
+  // Keep the palace through the final projectile's flight, even on a whiff.
+  const flight=a?.m.volley;
+  const end=flight?a.m.wind+a.m.active-1:a?.m.wind;
+  const flying=flight&&g.shots.some(shot=>shot.attack===a);
+  const fade=hit?clamp((44-age)/21):flying?1:clamp(1-(a.t-end)/(a.used?5:13));
   if(!fade)return null;
   const strength=hit?fade:fade*(.45*intro+.55*charge);
   const punch=hit?Math.exp(-age*.07):0;
@@ -53,16 +67,6 @@ function ultimateArt(ctx,fx,tools){
     ctx.moveTo(0,0);ctx.bezierCurveTo(len*.45,-w,len*.84,-w,len,0);
     ctx.bezierCurveTo(len*.75,w,len*.35,w,0,0);ctx.fillStyle=c;ctx.fill();ctx.restore();
   }
-  function shard(x,y,w,h,lean){
-    const ice=ctx.createLinearGradient(x,y,x+lean,y-h);
-    ice.addColorStop(0,'#0a205e');ice.addColorStop(.37,'#116acd');
-    ice.addColorStop(.81,'#47eaff');ice.addColorStop(1,white);
-    const top=[x+lean,y-h],edge=[x+lean*.75-w*.7,y-h*.7];
-    path([[x-w,y],edge,top,[x+lean*.65+w,y-h*.54],[x+w,y]],ice,pale,2);
-    path([[x-w,y],top,[x+w*.2,y-h*.3]],'#45eaff8a');
-    path([edge,top,[x+w*.2,y-h*.3]],'#b6fbff');
-    path([top,[x+lean*.65+w,y-h*.54],[x+lean*.61+w*.6,y-h*.49]],white);
-  }
   function bolt(x,y,angle,len,seed){
     const pts=[];
     for(let j=0;j<10;j++){
@@ -73,6 +77,7 @@ function ultimateArt(ctx,fx,tools){
     path([pts[4],[pts[4][0]-27,pts[4][1]-17],[pts[4][0]-44,pts[4][1]-51]],null,pale,1.7);
   }
   function backdrop(){
+    if(id===2)return winterPalace(ctx,fx,tools);
     const [x,y]=target;
     ctx.save();
     ctx.globalAlpha=strength*(reduced?.48:.83);
@@ -107,17 +112,6 @@ function ultimateArt(ctx,fx,tools){
     }else if(id===1){
       ring(0,0,191,191,0,color,7);ring(0,0,203,203,0,pale,1.5);
       for(let i=0;i<8;i++)bolt(0,0,i*PI/4+.31,hit?330:230,i*31);
-    }else if(id===2){
-      ctx.save();ctx.rotate(time*.007);
-      for(let i=0;i<6;i++){
-        ctx.rotate(PI/3);path([[0,0],[0,-257]],null,pale,4);
-        for(const d of [112,175])path([[-51,-d-50],[0,-d],[51,-d-50]],null,pale,3);
-      }
-      ctx.restore();
-      for(let i=-4;i<=4;i++){
-        const h=(i%2?353:280)*(hit?(.64+.36*out(age/7)):charge);
-        shard(i*48,(camY-y)/size,42,h,i*32);
-      }
     }else{
       halo(0,0,315,color,.9);
       ctx.beginPath();ctx.arc(0,0,192,0,tau);ctx.fillStyle=ink;ctx.fill();
@@ -147,6 +141,7 @@ function ultimateArt(ctx,fx,tools){
     ctx.restore();
   }
   function foreground(hands){
+    if(id===2)return; // Projectiles render in the arena, including after an interruption.
     if(!hit){
       const [x,y]=hands[p.side];
       ctx.save();ctx.globalAlpha=fade;
@@ -158,7 +153,6 @@ function ultimateArt(ctx,fx,tools){
       // The attack trail is visible on a miss. The impact is reserved for a hit.
       if(charge>=.94){
         if(p.attack.blocked)ring(x,y,25,62,0,'#c4f8ff',4);
-        else if(id===2)shard(px+dir*p.attack.m.reach*.82*zoom,camY,42,224,dir*40);
         else arc(x,y,dir*(id===0?.3:-1.15),99,16);
       }
       ctx.restore();return;
@@ -182,11 +176,6 @@ function ultimateArt(ctx,fx,tools){
         const r=57+bloom*111+i*14;
         ring(-10,camY-y-8-i*17-age*1.8,r,r*.12,-.05,pale,3-i*.6);
       }
-    }else if(id===2){
-      for(const sign of [-1,1]){
-        shard(63*sign,camY-y,32*tail,(194+bloom*133)*tail,sign*57);
-        shard(110*sign,camY-y,22*tail,172*tail,sign*73);
-      }
     }else if(id===3){
       cut(0,0,-.49,546*bloom,26*tail);cut(0,0,.56,493*bloom,19*tail);
       cut(0,-15,-.49,377*bloom,3*tail);cut(0,15,.56,297*bloom,3*tail);
@@ -207,7 +196,7 @@ function ultimateArt(ctx,fx,tools){
       const dx=cos(angle)*dist,dy=sin(angle)*dist*.82+age*age*.081-(id===1||id===4?age*4:0);
       const c=i%3===0?white:i%3===1?pale:color;
       if(id===0)petal(dx,dy,angle+time*.21,12+i%12,6,c);
-      else if(id===2||id===1&&i%3===1)path([[dx,dy],[dx+sin(angle)*14,dy-17],[dx+12,dy-5]],id===1?ink:c,pale,1);
+      else if(id===1&&i%3===1)path([[dx,dy],[dx+sin(angle)*14,dy-17],[dx+12,dy-5]],id===1?ink:c,pale,1);
       else ray(dx,dy,angle,11+i%21,0,2+i%3,c);
     }
     ctx.restore();

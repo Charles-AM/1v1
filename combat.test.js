@@ -109,8 +109,16 @@ test('all five fighters support all pairings, round resets and move windows',()=
         g.phase='fight';g.p[0].meter=100;g.p[1].x=g.p[0].x+139;
         step(g,{press:key});run(g,m.wind-1+g.freeze);
         assert.equal(g.p[1].hp,1000);
-        step(g);
-        assert.equal(g.p[1].hp,1000-m.damage);
+        if(m.volley){
+          const flight=Math.max(1,Math.ceil((139-24-m.volley.hand)/m.volley.speed));
+          run(g,flight-1);
+          assert.equal(g.p[1].hp,1000);
+          step(g);
+          assert.equal(g.p[1].hp,1000-m.volley.damage[0]);
+        }else{
+          step(g);
+          assert.equal(g.p[1].hp,1000-m.damage);
+        }
         run(g,90);
         assert.equal(g.p[1].hp,1000-m.damage);
       }
@@ -129,8 +137,13 @@ test('Jizo controls distance, Yuzo launches and Hikuto closes a gap',()=>{
       const g=fight(id,distance);
       step(g,{press:'skill'});run(g,21);
       const [p,q]=g.p;
+      if(id===2){
+        assert.equal(q.hp,1000);
+        assert(g.shots.length>0);
+        run(g,24);
+        assert.equal(q.hp,1000-moves[2].skill.damage);
+      }
       assert(q.hp<1000);
-      if(id===2)assert.equal(q.notice,'FROZEN');
       if(id===3)assert(p.x>570);
       if(id===4)assert(q.vy>0);
     }
@@ -142,7 +155,7 @@ test('Jizo controls distance, Yuzo launches and Hikuto closes a gap',()=>{
 test('every move renders through the active window and ultimate intro',()=>{
   const fs=require('node:fs'),vm=require('node:vm');
   const context=vm.createContext({window:{loadFighters:true}});
-  for(const name of ['combat','roster','selection','ultimate','view']){
+  for(const name of ['combat','roster','selection','ice','ultimate','view']){
     vm.runInContext(fs.readFileSync(__dirname+'/'+name+'.js','utf8'),context);
   }
   const game=vm.runInContext('installRoster(Duel); Duel',context);
@@ -168,7 +181,7 @@ test('all arena choices render in both editions and cover the playfield on deskt
   for(const full of [false,true]){
     const context=vm.createContext({window:{loadFighters:full},Mesh:{renderer:()=>({clear:noop,view:noop,finish:noop})},
       Models:{draw:()=>[0,0]}});
-    for(const name of ['combat','roster','selection','ultimate','view']){
+    for(const name of ['combat','roster','selection','ice','ultimate','view']){
       vm.runInContext(fs.readFileSync(__dirname+'/'+name+'.js','utf8'),context);
     }
     const game=vm.runInContext(full?'installRoster(Duel); Duel':'Duel',context);
@@ -194,14 +207,13 @@ test('all arena choices render in both editions and cover the playfield on deskt
       assert(picks.some(p=>p.id==='stage-'+stage.id && p.label.includes(stage.name)));
       ui.screen='fight';paints.length=0;draw(ui);
       if(full)assert.equal(lighting,stage);
-      const strips=paints.filter(args=>args[0]===images[stage.id]);
-      let edge=0;
-      for(const args of strips){
-        const [x,y,w,h]=args.slice(-4);
-        assert(x<=0 && x+w>=1280 && y<=edge);
-        edge=y+h;
-      }
-      assert(edge>=720);
+      const plates=paints.filter(args=>args[0]===images[stage.id]);
+      assert.equal(plates.length,1);
+      const [,x,y,w,h]=plates[0];
+      assert(x<=0&&x+w>=1280&&y<=0&&y+h>=720);
+      assert.equal(w/h,16/9);
+      const floorDepth=(touch?548:581)-(y+.75*h);
+      assert(floorDepth>=32&&floorDepth<=80);
     }
   }
 });
@@ -243,7 +255,7 @@ test('ducking does not avoid a heavy, skill or ultimate, or protect a counteratt
 test('ultimate artwork renders across charge, impact and recovery with reduced motion support',()=>{
   const fs=require('node:fs'),vm=require('node:vm');
   const ctx=vm.createContext({});
-  for(const file of ['combat','roster','ultimate']){
+  for(const file of ['combat','roster','ice','ultimate']){
     vm.runInContext(fs.readFileSync(__dirname+'/'+file+'.js','utf8'),ctx);
   }
   const duel=vm.runInContext('installRoster(Duel); Duel',ctx);
@@ -253,7 +265,7 @@ test('ultimate artwork renders across charge, impact and recovery with reduced m
   for(const id of duel.fighters.keys()){
     const g=duel.create('practice',id);
     let sawHit=false,zoomed=false;
-    for(let i=0;i<130;i++){
+    for(let i=0;i<160;i++){
       duel.step(g,i===0?{press:'ult'}:{});
       for(const reduced of [true,false]){
         const frame=ctx.ultimateFrame(g,reduced);
@@ -269,4 +281,35 @@ test('ultimate artwork renders across charge, impact and recovery with reduced m
     assert(sawHit&&zoomed);
     assert.equal(ctx.ultimateFrame(g,false),null);
   }
+});
+
+test('close camera responds to clean hits, respects reduced motion and clears on schedule',()=>{
+  const fs=require('node:fs'),vm=require('node:vm');
+  const ctx=vm.createContext({});
+  for(const file of ['combat','roster','ice','ultimate']){
+    vm.runInContext(fs.readFileSync(__dirname+'/'+file+'.js','utf8'),ctx);
+  }
+  const duel=vm.runInContext('installRoster(Duel); Duel',ctx);
+  function strike(key,gap,guard=false){
+    const g=duel.create('local',0);
+    g.phase='fight';
+    g.p[1].x=g.p[0].x+gap;
+    for(let i=0;i<40&&!g.closeHit;i++)duel.step(g,i?{}:{press:key},{guard});
+    return g;
+  }
+  assert.equal(strike('heavy',500).closeHit,null);
+  assert.equal(strike('heavy',210,true).closeHit,null);
+  const g=strike('heavy',210),light=strike('light',184);
+  const tick=g.tick;
+  for(let i=0;i<4;i++){duel.step(g);duel.step(light);}
+  assert.equal(g.tick,tick);
+  assert.equal(g.closeHit.target,1);
+  assert.equal(ctx.impactFrame(g,true),0);
+  assert(ctx.impactFrame(g,false)>ctx.impactFrame(light,false));
+  assert(ctx.impactFrame(light,false)>0);
+  g.p[1].y=165;
+  assert.equal(ctx.impactFrame(g,false),0);
+  for(let i=0;i<20;i++)duel.step(g);
+  assert.equal(g.closeHit,null);
+  assert.equal(ctx.impactFrame(g,false),0);
 });

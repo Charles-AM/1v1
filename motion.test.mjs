@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Bone,Quaternion,Vector3} from 'three';
-import {fitStrike} from './contact.mjs';
+import {fitStrike,plantFoot} from './contact.mjs';
+import {footwork,transitions,stepArc} from './flow.mjs';
 import {swordSample,spinSample,spinEdge} from './sword.mjs';
 import {turnIntoCut,seatJian} from './jian.mjs';
 import {makeWeapon} from './weapons.mjs';
@@ -250,7 +251,8 @@ test('training leaves room between fighters while all five opening lights still 
     const g=duel.create('practice',id),[p,q]=g.p;
     assert(q.x-p.x>=150);
     duel.step(g,{press:'light'});
-    for(let i=0;i<16&&!p.attack.used;i++)duel.step(g);
+    if(id===2)assert(q.x-p.x>400);
+    for(let i=0;i<(id===2?24:16)&&!p.attack.used;i++)duel.step(g);
     assert(p.attack.used);
     assert(!p.attack.kickGap);
   }
@@ -344,7 +346,8 @@ test('ultimate impact runs once on a confirmed hit and expires independently of 
           const fx=g.ultimateHit;
           assert.equal(fx.id,id);assert.equal(fx.face,face);
           assert.equal(fx.age,count++);
-          assert.equal(fx.damage,duel.moves[id].ult.damage);
+          if(id===2&&result==='break')assert.equal(fx.damage,184);
+          else assert.equal(fx.damage,duel.moves[id].ult.damage);
           if(fx.age<15)assert(g.freeze>0);
         }
       }
@@ -385,16 +388,6 @@ test('Petal Step retreats only after a clean strike',()=>{
   }
 });
 
-test('Frost Pillar marks a fixed spot that a moving opponent can escape',()=>{
-  const g=duel.create('local',2),[p,q]=g.p;
-  g.phase='fight';q.x=p.x+200;
-  const mark=q.x;
-  for(let t=0;t<30;t++){
-    duel.step(g,t?{}:{press:'skill'},{right:true});
-    assert.equal(p.attack.mark,mark);
-  }
-  assert(q.x-p.x<p.attack.m.reach);assert.equal(q.hp,1000);
-});
 test('Shadow Slip passes under a light attack during the approach',()=>{
   const g=duel.create('local',3),[p,q]=g.p;
   g.phase='fight';q.x=p.x+151;
@@ -635,5 +628,493 @@ test('the spinning blade crosses behind Nari and keeps its projected reach durin
       assert(tip(t).x<=Math.cos(yaw)+1e-6);
       assert(tip(t).angleTo(tip(t-1))<.45);
     }
+  }
+});
+
+test('expressions follow hit-stop and recover from a blink, attack or knockout',async()=>{
+  const {expression}=await import('./expression.mjs');
+  for(let id=0;id<5;id++){
+    const t=184+id*17-37*id-73+4;
+    const blink=expression(id,t,0,0,false);
+    assert.equal(blink.Fcl_EYE_Close,1);
+    assert.equal(expression(id,t,1,0,false).Fcl_EYE_Close,0);
+    const hurt=expression(id,t+9,0,1,false);
+    assert(hurt.Fcl_MTH_A>0&&hurt.Fcl_EYE_Close>.8);
+    assert.deepEqual(hurt,expression(id,t+9,0,1,false));
+    assert.equal(expression(id,t+9,0,0,true).Fcl_EYE_Close,1);
+    assert.equal(expression(id,t+9,0,0,false).Fcl_EYE_Close,0);
+  }
+});
+
+test('each costume batches fittings once per joint with finite geometry',async()=>{
+  const {outfit}=await import('./costume.mjs');
+  for(let id=0;id<5;id++){
+    const bones=new Map();
+    const bone=(name,side='C')=>{
+      const key=side+name;
+      if(!bones.has(key)){
+        const b=new Bone();
+        b.name=key;
+        b.position.set(side==='R'?-.22:.22,-.48,0);
+        bones.set(key,b);
+      }
+      return bones.get(key);
+    };
+    outfit(id,bone);
+    if(id===3)assert.equal(bone("Head").children.length,0,"Hikuto fights unmasked");
+    let count=0;
+    for(const joint of bones.values()){
+      assert(joint.children.length<=1);
+      for(const mesh of joint.children){
+        count++;
+        const {position,color,normal}=mesh.geometry.attributes;
+        assert.equal(position.count,color.count);
+        assert.equal(position.count,normal.count);
+        assert(position.array.every(Number.isFinite));
+        assert(normal.array.every(Number.isFinite));
+      }
+    }
+    assert(count>=1&&count<=6);
+  }
+});
+
+test('Yuzo chains a palm and low kick into two distinct finishes on either side',()=>{
+  for(const side of [0,1])for(const end of ['light','heavy']){
+    const g=duel.create('local',side?1:4,1,Math.random,side?4:1);
+    g.phase='fight';g.p[1].x=g.p[0].x+154;
+    const p=g.p[side],q=g.p[1-side],hits=[];
+    for(let i=0;i<94;i++){
+      const input=i<3?{press:i===2?end:'light'}:{};
+      duel.step(g,...(side?[{},input]:[input,{}]));
+      if(g.events.some(e=>e.type==='hit'))hits.push(p.attack.form);
+    }
+    assert.deepEqual(hits,['palm','shin',end==='light'?'palms':'axe']);
+    assert.equal(Math.abs(q.x-p.x)>220,end==='light');
+  }
+});
+
+test('Yuzo needs clean contact to chain and the high crescent misses a crouch',()=>{
+  for(const guard of [false,true]){
+    const g=duel.create('local',4),[p,q]=g.p;
+    g.phase='fight';q.x=p.x+154;
+    for(let t=0;t<60;t++){
+      duel.step(g,guard?(t<3?{press:'light'}:{}):t?{}:{press:'heavy'},{guard,duck:!guard});
+      assert(!p.attack?.follow);
+    }
+    assert.equal(q.hp,1000);
+  }
+});
+
+test('Fade Kick retreats on hit and block only, in both directions',()=>{
+  for(const face of [-1,1])for(const result of ['miss','guard','hit']){
+    const g=duel.create('local',4),[p,q]=g.p;
+    g.phase='fight';p.x=640;q.x=640+face*(result==='miss'?290:180);p.face=face;
+    for(let t=0;t<60;t++){
+      duel.step(g,t?{}:{press:'heavy',left:face===1,right:face<0},{guard:result==='guard'});
+      if(t===0)assert.equal(p.attack.form,'fade');
+    }
+    if(result==='miss')assert.equal(p.x,640);
+    else assert((640-p.x)*face>70);
+  }
+});
+
+test('Yuzo alternates kicking legs, drops the axe heel and spins once for Sky Lotus',async()=>{
+  const {lotusPose}=await import('./yuzo.mjs');
+  for(const [key,form,leg] of [['light','shin',0],['heavy','crescent',1],['heavy','axe',1],
+    ['heavy','fade',0],['skill',null,0],['ult',null,1]]){
+    const m=duel.fighters[4].lotus[form]||duel.moves[4][key];
+    const frames=Array.from({length:m.total+1},(_,t)=>lotusPose({key,form,m,t}));
+    const hit=frames[m.wind+1];
+    assert.equal(hit.leg,leg);
+    assert(hit.limbs[leg].knee<.3);
+    assert.equal(hit.body.turn,key==='ult'?2*Math.PI:0);
+    if(form==='axe')assert(frames[10].limbs[1].lift>hit.limbs[1].lift+.35);
+    for(const f of frames){
+      assert([...Object.values(f.body),...f.limbs.flatMap(Object.values)].every(Number.isFinite));
+      assert(f.limbs.every(l=>l.knee>=0&&l.knee<Math.PI));
+    }
+  }
+});
+
+test('Sky Lotus hits at the apex and lands after a hit or miss',()=>{
+  for(const gap of [154,600]){
+    const g=duel.create('local',4),[p,q]=g.p;
+    g.phase='fight';p.meter=100;q.x=p.x+gap;
+    let apex=0,hit=false;
+    for(let i=0;i<140;i++){
+      duel.step(g,i?{}:{press:'ult'});
+      apex=Math.max(apex,p.y);
+      if(g.events.some(e=>e.type==='hit')){
+        assert(p.y>50&&Math.abs(p.vy)<1);
+        assert(q.vy>0);hit=true;
+      }
+    }
+    assert.equal(hit,gap<200);
+    assert(apex>50&&apex<56);
+    assert.equal(p.y,0);
+  }
+});
+
+test('Yuzo makes room for a soft, nearly straight knee before kick contact',async()=>{
+  const {lotusPose,lotusStance}=await import('./yuzo.mjs');
+  // Ankle travel in the five-fighter build, measured with contact IK off.
+  for(const [key,form,ankle] of [['light','shin',125.9],['heavy','crescent',127.8],
+    ['heavy','axe',140.4],['heavy','fade',152.7],['skill',null,138.7],['ult',null,141.6]]){
+    const m=duel.fighters[4].lotus[form]||duel.moves[4][key];
+    const a={key,form,m,t:m.wind+1};
+    const pose=lotusPose(a),knee=pose.limbs[pose.leg].knee;
+    assert(knee>0&&knee<.10);
+    for(const distance of [135,154,167,180,225])for(const guard of [false,true]){
+      const room=distance-(guard?44:24)-21;
+      const stance=lotusStance(a,distance,guard);
+      assert(ankle-stance<=room);
+      assert(stance<=Math.max(0,ankle-room)+1);
+      assert.equal(lotusStance({...a,t:0},distance,guard),0);
+      assert.equal(lotusStance({...a,t:m.total},distance,guard),0);
+      assert.equal(lotusStance({...a,blocked:guard},distance,!guard),stance);
+    }
+  }
+});
+
+test('the support foot stays level and fixed in stage space over each half-stride',()=>{
+  for(const length of [45,55,59])for(let i=-100;i<100;i++){
+    const t=i/100,front=stepArc(t,length,14),rear=stepArc(t+.5,length,14);
+    assert(Math.min(front.y,rear.y)<1e-8);
+    const start=stepArc(.5,length,14).x;
+    const planted=stepArc(.5+Math.abs(t)*.5,length,14);
+    assert(Math.abs(start-(planted.x+Math.abs(t)*length))<1e-8);
+    const next=stepArc(t+.01,length,14);
+    assert(Math.abs(next.x-front.x)<2.5);
+    assert(Math.abs(next.y-front.y)<1);
+  }
+});
+
+test('foot placement preserves bone lengths, ankle orientation and the knee bend direction',()=>{
+  const thigh=new Bone(),shin=new Bone(),foot=new Bone();
+  new Bone().add(thigh);thigh.add(shin);shin.add(foot);
+  shin.position.y=-.42;foot.position.y=-.4;
+  thigh.position.y=.8;
+  const point=b=>b.getWorldPosition(new Vector3());
+  for(const x of [-.26,0,.26]){
+    plantFoot({thigh,shin,foot,front:true},x,.1,-.05,0,1);
+    assert(point(foot).distanceTo(new Vector3(x,.1,-.05))<1e-6);
+    assert(point(shin).x>x*.5);
+    assert(Math.abs(point(thigh).distanceTo(point(shin))-.42)<1e-6);
+    assert(Math.abs(point(shin).distanceTo(point(foot))-.4)<1e-6);
+    assert(foot.getWorldQuaternion(new Quaternion()).angleTo(new Quaternion())<1e-6);
+  }
+});
+
+test('stride uses actual travel in both directions and resets for a new round',()=>{
+  for(let id=0;id<5;id++)for(const face of [-1,1]){
+    const run=footwork(id),p={x:400,y:0,walk:1,face};
+    const origin=run(p,0).phase;
+    for(let i=1;i<=12;i++){p.x+=face*5;run(p,i);}
+    const held=run(p,12);
+    assert.equal(held.walk,1);
+    assert.equal(run(p,13).phase,held.phase);
+    assert.equal(run(p,13),run(p,13));
+    p.walk=-1;
+    for(let i=14;i<=25;i++){p.x-=face*5;run(p,i);}
+    assert(Math.abs(run(p,25).phase-origin)<1e-8);
+    assert.equal(run({...p},0).walk,0);
+  }
+});
+
+test('guard, landing and dash transitions settle without moving during hit-stop',()=>{
+  const run=footwork(4),p={x:0,y:0,face:1};
+  run(p,0);p.guarding=true;
+  assert(run(p,1).guard>0&&run(p,1).guard<1);
+  assert.equal(run(p,4).guard,1);
+  p.guarding=false;p.dash=8;
+  assert(run(p,5).dash>0&&run(p,5).dash<1);
+  p.dash=0;p.y=60;
+  run(p,12);p.y=0;
+  assert.equal(run(p,13).land,0);assert.equal(run(p,16).land,1);
+  assert.equal(run(p,16),run(p,16));
+  assert.equal(run(p,24).land,0);
+});
+
+test('a new action blends from the interrupted pose and reaches contact without delay',()=>{
+  const joint=new Bone(),blend=transitions([joint]),p={face:1};
+  const sample=(tick,state,yaw)=>{
+    joint.rotation.set(0,yaw,0);
+    blend(p,tick,state);
+    return joint.quaternion.angleTo(new Quaternion());
+  };
+  sample(0,'ready',0);
+  const guard=sample(1,'guard',1);
+  assert(guard>0&&guard<.3);
+  assert.equal(sample(1,'guard',1),guard);
+  const attack={m:{wind:6},t:1};
+  assert(sample(2,attack,1.2)>guard);
+  attack.t=7;
+  assert(Math.abs(sample(8,attack,1.2)-1.2)<1e-6);
+  assert.equal(sample(0,'ready',0),0);
+});
+
+function castIce(key,side=0,gap=446,defense=()=>({})){
+  const g=duel.create('local',side?1:2,1,Math.random,side?2:1);
+  g.phase='fight';
+  const p=g.p[side],q=g.p[1-side],events=[];
+  p.meter=100;p.x=side?1090:190;q.x=p.x+p.face*gap;
+  function tick(i){
+    const caster=i?{}:{press:key},other=defense(g,p,q,i);
+    duel.step(g,...(side?[other,caster]:[caster,other]));
+    for(const e of g.events)events.push({...e,tick:g.tick});
+  }
+  return {g,p,q,events,tick,run(n=160){for(let i=0;i<n;i++)tick(i);}};
+}
+
+test('ice projectiles travel in either direction and hit once per shot at the defender',()=>{
+  for(const side of [0,1])for(const key of ['light','heavy','skill','ult']){
+    const {g,p,q,events,tick}=castIce(key,side);
+    const {volley,damage,wind,cost}=duel.moves[2][key];
+    const x=p.x,distances=[];
+    for(let i=0;i<165;i++){
+      tick(i);
+      for(const s of g.shots){
+        assert.equal(s.dir,p.face);
+        assert.equal(s.x,x+p.face*(volley.hand+s.travel));
+        if(!s.index)distances.push(s.travel);
+      }
+      for(const e of g.events.filter(e=>e.type==='hit')){
+        assert.equal(e.x,q.x-24*p.face);
+        assert(e.projectile);
+      }
+    }
+    const hits=events.filter(e=>e.type==='hit');
+    assert.deepEqual(hits.map(e=>e.damage),volley.damage);
+    assert.equal(hits[0].tick,wind+Math.ceil((446-volley.hand-24)/volley.speed));
+    assert(distances.length>9);
+    assert.equal(q.hp,1000-damage);
+    assert.equal(p.x,x);
+    if(cost)assert(p.meter<100-cost+10);
+    assert.equal(g.shots.length+g.fragments.length,0);
+  }
+});
+test('a high dart passes a crouch, the lance catches it, and a timed jump clears the lance',()=>{
+  for(const [key,defense,damage] of [
+    ['light',()=>({duck:true}),0],['heavy',()=>({duck:true}),132],
+    ['heavy',(g,p,q,i)=>i===19?{press:'jump'}:{},0]]){
+    const {run,q}=castIce(key,0,446,defense);run();
+    assert.equal(q.hp,1000-damage);
+  }
+});
+test('a retreat extends flight time and a shot expires at its actual range',()=>{
+  for(const gap of [300,500]){
+    const {run,q,events,g}=castIce('light',0,gap,()=>({right:true}));run();
+    assert.equal(g.shots.length,0);
+    if(gap===500)assert.equal(q.hp,1000);
+    else assert(events.find(e=>e.type==='hit').tick>18);
+  }
+});
+test('a perfect parry clears a volley and a regular guard absorbs each projectile',()=>{
+  for(const timed of [true,false]){
+    const {run,q,events}=castIce('skill',0,446,(g,p,q,i)=>({guard:!timed||i>=28}));
+    run();
+    assert.equal(events.filter(e=>e.type==='hit').length,0);
+    assert.equal(events.filter(e=>e.type==='block').length,timed?0:3);
+    assert.equal(events.filter(e=>e.type==='parry').length,timed?1:0);
+    assert.equal(q.hp,timed?1000:993);
+  }
+});
+test('a launched shard survives interruption while future launches stop',()=>{
+  const {g,tick,q,p,events}=castIce('skill',0,446);
+  for(let i=0;i<17;i++)tick(i);
+  assert.equal(g.shots.length,1);
+  p.attack=null;p.stun=p.stunMax=20;p.face=-1;
+  for(let i=17;i<80;i++)tick(i);
+  assert.equal(q.hp,972);
+  assert.equal(events.filter(e=>e.type==='hit').length,1);
+  assert.equal(g.shots.length,0);
+});
+test('a knockout clears live shots and a new round starts with no fragments',()=>{
+  const {g,run,q}=castIce('ult');q.hp=1;run(80);
+  assert.equal(g.phase,'finish');assert.equal(g.shots.length,0);
+  for(let t=0;t<145;t++)duel.step(g);
+  assert.equal(g.round,2);assert.equal(g.fragments.length,0);
+});
+test('crystal geometry has finite normals and the mesh pool resets between frames',async()=>{
+  const {Scene}=await import('three');
+  const {icePool}=await import('./crystals.mjs');
+  const scene=new Scene(),draw=icePool(scene);
+  const c={x:50,y:204,dir:-1,length:90,radius:12,roll:.7,tilt:.2};
+  draw([c,c]);
+  const [m,n]=scene.children;
+  assert.equal(m.geometry,n.geometry);
+  assert(m.geometry.attributes.normal.array.every(Number.isFinite));
+  assert.equal(m.position.y,516);
+  assert.equal(m.scale.x,-90);
+  draw([]);assert(!m.visible&&!n.visible);
+  draw([c]);assert(m.visible&&!n.visible);assert.equal(scene.children.length,2);
+});
+
+function bareHands(id=1,mode='local',random=Math.random){
+  const g=duel.create(mode,id,2,random,5-id);
+  g.phase='fight';g.p[0].x=563;g.p[1].x=717;
+  return g;
+}
+
+test('a quick reply is safe to block after a jab but punishes a close front kick',()=>{
+  for(const key of ['light','heavy']){
+    const g=bareHands(1,'practice'),[p,q]=g.p,events=[];
+    g.drill='reply';
+    for(let t=0;t<64;t++){
+      duel.step(g,t?{guard:true}:{press:key});
+      events.push(...g.events);
+      if(g.events.some(e=>e.type==='block'&&e.side===1)){
+        assert.equal(p.notice,key==='light'?'ON BLOCK  -2F':'ON BLOCK  -13F');
+        assert.equal(q.blockStun,key==='light'?16:13);
+      }
+    }
+    assert.equal(events.filter(e=>e.type==='block').length,key==='light'?2:1);
+    assert.equal(events.filter(e=>e.punish).length,key==='light'?0:1);
+    assert.equal(p.hp,key==='light'?1000:954);
+  }
+});
+test('spacing keeps the high crescent outside a jab even when negative on block',()=>{
+  const g=bareHands(4,'practice'),events=[];
+  g.drill='reply';
+  for(let i=0;i<68;i++){
+    duel.step(g,i?{}:{press:'heavy'});
+    events.push(...g.events);
+    assert.notEqual(g.p[1].attack?.form,'intercept');
+  }
+  assert(events.some(e=>e.type==='swing'&&e.side===1));
+  assert(events.some(e=>e.type==='block'));
+  assert(!events.some(e=>e.type==='hit'));
+});
+test('sweep beats standing guard, front kick beats low guard, crouching slips a jab',()=>{
+  for(const [key,sweep,duck,outcome] of [
+    ['heavy',true,false,'hit'],['heavy',true,true,'block'],
+    ['heavy',false,false,'block'],['heavy',false,true,'hit'],['light',false,true,'miss']
+  ]){
+    const g=bareHands(),events=[];
+    for(let i=0;i<34;i++){
+      duel.step(g,i?{}:{press:key,duck:sweep},{guard:true,duck});
+      events.push(...g.events);
+    }
+    assert.equal(events.find(e=>['hit','block','parry'].includes(e.type))?.type??'miss',outcome);
+  }
+});
+test('block pressure holds through shared pause and buffers only late responses',()=>{
+  for(const late of [false,true]){
+    const g=bareHands(),q=g.p[1];
+    for(let i=0;i<=7;i++)duel.step(g,i?{}:{press:'light'},{guard:true});
+    assert.equal(q.blockStun,16);
+    while(g.freeze)duel.step(g);
+    assert.equal(q.blockStun,16);
+    for(let i=0;i<16;i++){
+      duel.step(g,{},i===(late?13:0)?{press:'light'}:{left:true});
+      assert(q.guarding&&!q.attack&&!q.walk);
+    }
+    duel.step(g);
+    assert.equal(!!q.attack,late);
+  }
+});
+test('a deflection restores guard, a guard break leaves no block stun',()=>{
+  for(const timed of [false,true]){
+    const g=bareHands(),[p,q]=g.p;q.guard=30;
+    for(let i=0;i<=16;i++)duel.step(g,i?{}:{press:'heavy'},{guard:!timed||i>=14});
+    assert.equal(q.blockStun,0);
+    if(timed){
+      assert(q.guard>=46&&q.brace.parry&&q.hp===1000&&p.stun===18);
+    }else assert(q.hp<1000&&q.stun===44&&q.notice==='GUARD BREAK');
+  }
+});
+test('hard CPU recognizes unsafe blocks and close misses but respects spacing',()=>{
+  for(const gap of [154,450]){
+    const g=bareHands(1,'cpu',()=>0),[p,q]=g.p;q.x=p.x+gap;
+    g.brain.wait=80;g.brain.input={guard:true};
+    let punished=false;
+    for(let i=0;i<65;i++){
+      duel.step(g,i?{}:{press:'heavy'});
+      punished||=g.events.some(e=>e.punish);
+    }
+    assert.equal(punished,gap===154);
+  }
+  const g=bareHands(4,'cpu',()=>0);
+  g.brain.input={duck:true};g.brain.wait=70;
+  // Stand back up and close the small gap after slipping the high kick.
+  for(let i=0;i<22;i++)duel.step(g,i?{}:{press:'heavy'});
+  g.brain.input={left:true};
+  let punish=false;
+  for(let i=0;i<30;i++){duel.step(g);punish||=g.events.some(e=>e.punish);}
+  assert(punish);
+});
+test('support ankle holds through contact on either side and releases after recovery',async()=>{
+  const {supportLock,guardResponse}=await import('./contact.mjs');
+  for(const face of [-1,1]){
+    const lock=supportLock(),m=duel.moves[1].heavy;
+    const p={unarmed:true,face,x:610,attack:{kickGap:184,m,t:m.wind}};
+    assert.equal(lock(p,42),0);
+    p.attack.t++;p.x+=face*3;
+    assert.equal(lock(p,45),-6);
+    assert.equal(lock(p,45),-6);
+    p.attack.t=m.total;assert.equal(Math.abs(lock(p,45)),0);
+    p.attack=null;p.brace={tick:20,level:'low',parry:false};p.guarding=true;
+    assert.equal(guardResponse(p,22).force,1);
+    assert(guardResponse(p,22).low);
+    assert.equal(guardResponse(p,32),null);
+  }
+});
+
+test('quarter circle follows facing, including hit pause, and rejects stale or incomplete motions',()=>{
+  for(const face of [1,-1])for(const id of [1,4])for(const mode of ['ok','stale','short','hitstop']){
+    const g=bareHands(id),p=g.p[0],q=g.p[1];
+    p.x=640;p.face=face;q.face=-face;q.x=640+face*245;
+    const toward=face===1?{right:true}:{left:true};
+    if(mode==='hitstop')g.freeze=3;
+    duel.step(g,{duck:true});
+    if(mode!=='short')duel.step(g,{duck:true,...toward});
+    if(mode==='stale')for(let i=0;i<18;i++)duel.step(g);
+    duel.step(g,{...toward,press:'light'});duel.step(g);
+    assert.equal(p.attack.key,mode==='ok'||mode==='hitstop'?'skill':'light');
+  }
+});
+test('a clean opening kick cancels into a skill once, with no cancel on miss, block or low focus',()=>{
+  for(const id of [1,4])for(const mode of ['hit','block','miss','low']){
+    const g=bareHands(id),p=g.p[0],q=g.p[1],events=[];
+    if(mode==='miss')q.x+=220;
+    for(let i=0;i<75;i++){
+      // A heavy awards Focus on contact. Set the low case after that grant.
+      if(mode==='low'&&i===17)p.meter=0;
+      const before=p.meter;
+      duel.step(g,i===0?{press:'heavy'}:i===17?{press:'skill'}:{},{guard:mode==='block'});
+      if(g.events.some(e=>e.type==='charge'))assert(Math.abs(p.meter-(before+.055-30))<1e-6);
+      events.push(...g.events);
+    }
+    assert.equal(events.filter(e=>e.type==='charge').length,mode==='hit'?1:0);
+    assert.equal(events.filter(e=>e.key==='skill'&&e.type==='hit').length,mode==='hit'?1:0);
+  }
+});
+test('training volumes mirror, freeze on impact and disappear after the active frames',()=>{
+  for(const face of [1,-1]){
+    const g=bareHands(),[p,q]=g.p;
+    p.x=610;p.face=face;q.face=-face;q.x=610+face*154;
+    for(let i=0;i<7;i++){
+      duel.step(g,i?{}:{press:'light'});
+      assert.equal(g.zones[0].strike,null);
+    }
+    duel.step(g);
+    const boxes=g.zones;
+    assert(boxes[0].strike&&g.freeze);
+    assert.equal(boxes[0].strike.x+(face===1?boxes[0].strike.w:0),p.x+face*125);
+    while(g.freeze){duel.step(g);assert.equal(g.zones,boxes);}
+    duel.step(g);assert.equal(g.zones[0].strike,null);
+    assert.equal(g.zones[1].hurt.length,3);
+  }
+});
+test('only a still extended limb is vulnerable to a reply outside body range',()=>{
+  for(const delay of [0,15]){
+    const g=bareHands(),[p,q]=g.p;
+    q.x=p.x+199;
+    // Place a missed mid kick into recovery on the first active palm tick.
+    p.attack={key:'heavy',form:'front',level:'mid',m:duel.moves[1].heavy,t:22+delay,used:false,follow:0};
+    q.attack={key:'light',form:'palm',level:'high',m:duel.moves[4].light,t:7,used:false,follow:0};
+    duel.step(g);
+    assert.equal(g.zones[0].hurt.length,delay?3:4);
+    assert.equal(g.events.some(e=>e.punish),!delay);
   }
 });

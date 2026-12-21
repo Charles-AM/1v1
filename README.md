@@ -10,7 +10,7 @@ Open `index.html` in a browser with the art folder and scripts beside it. Or run
 
 Click a fighter portrait, choose a mode, and start. The CPU difficulty button cycles between Easy, Normal and Hard. Local 2P requires a shared keyboard. In Training, the dummy recovers after a combo and you have unlimited focus. Touch devices have an on-screen pad for Player 1. Landscape is recommended.
 
-Choose an arena on fighter select in either edition. Sunset Terrace has drifting petals, Frostfang Ridge has blowing snow, and Wardrum Gate has rising embers under an eclipse. The 3D edition also changes the lighting on the fighters. Every stage uses the same combat rules. Rematches keep the current arena. The browser remembers the last selection when local storage is available.
+Choose an arena on fighter select in either edition. Sunset Terrace has drifting petals, Frostfang Ridge has blowing snow, and Wardrum Gate has rising embers and a smoke-covered fortress at dusk. The 3D edition also changes the lighting on the fighters. Every stage uses the same combat rules. Rematches keep the current arena. The browser remembers the last selection when local storage is available.
 
 | Action | Player 1 | Player 2 |
 | --- | --- | --- |
@@ -38,10 +38,13 @@ Run `node --test combat.test.js` from the repository root with Node 20 or newer.
 | combat.js | Fixed 60 Hz simulation, buffered inputs, CPU strategy, guard, contact windows and match state |
 | mesh.js | Software 3D renderer with perspective projection, depth buffer and flat shading |
 | fighters.js | Joint positions, two-segment limb poses, clothing, hair and weapon geometry |
+| flow.mjs | Five-fighter stance transitions, walking rhythm and landing recovery |
+| contact.mjs | Foot placement and strike contact for the 3D rig |
 | view.js | Camera, arena, effects, HUD, move guide and menus |
+| music.js | Offline Web Audio score for selection, three arenas and match results. The note toggles music, the speaker toggles all audio. |
 | game.js | Input, frame clock, synthesized sounds, pause and touch controls |
 
-The fighters are procedural low-poly meshes. Combat uses a single lane with vertical jumping. Collision is tuned by attack range and height rather than per-triangle mesh contact. The arena and versus portraits are original AI-generated illustrations. The game has no online matchmaking.
+The fighters are procedural low-poly meshes. Combat uses a single lane with vertical jumping. Collision is tuned by attack range and height rather than per-triangle mesh contact. The [2D arena backdrops](art/README.md) and versus portraits use original AI-generated art. The game has no online matchmaking.
 
 ### Next 3D pass
 
@@ -65,7 +68,7 @@ The local build strips unused morph targets, repacks textures and keeps the skel
 | --- | --- | --- |
 | Nari | Petal Step | Thousand Petals |
 | Miro | Iron Rush | Mountain Breaker |
-| Jizo | Frost Pillar | Winter Palace |
+| Jizo | Frost Volley | Winter Palace |
 | Hikuto | Shadow Slip | Midnight Fang |
 | Yuzo | Rising Heel | Sky Lotus |
 
@@ -87,11 +90,57 @@ Each 3D fighter starts Training within striking range, with unlimited Focus. On 
 | --- | --- |
 | Nari · Petal Step | Land a slash to automatically spring back. A block leaves Nari close. |
 | Miro · Iron Rush | Roll back once and press I as Miro stands. The rush removes 52 guard points on block. |
-| Jizo · Frost Pillar | Mark the ground under the opponent. The ice erupts there even if the opponent moves. |
+| Jizo · Frost Volley | Launch three ice bolts in sequence. A perfect parry cancels the rest. |
 | Hikuto · Shadow Slip | Time the low approach to slip under a light strike. |
 | Yuzo · Rising Heel | Catch a jumping fighter and launch them with a rising kick. |
 
 Unarmed strikes use a two-joint adjustment for close contact. The hand or foot stops at the near side of the opponent or their guard. The simulation uses attack windows, distance and height for damage. Weapons and ranged effects use their own reach.
+
+### Hand-to-hand playtest
+
+The 3D edition opens on Miro versus Yuzo. Only this pairing uses the new guard rules, in either order. The rest of the roster stays selectable.
+
+- High attacks such as the jab, palm and crescent pass above a crouch. Guard while standing against a front kick or other mid strike. Hold Down with Guard against a sweep. Allow three ticks to get low.
+- A timed guard in the correct stance deflects the attack and restores up to 16 guard points. A regular block absorbs pressure. If the guard breaks, the defender staggers for 44 ticks.
+- Training starts with an idle partner. Press T once for periodic attacks, twice for Reply and again for idle. Reply holds a standing guard and tries a light strike as soon as the block ends. R resets positions and keeps the drill.
+- Start as Miro, tap J, then hold L. Look for −2F on block. Yuzo moves two frames earlier, but Miro has time to defend. Reset and repeat with K. The front kick leaves him at −13F on early contact and her palm reaches him during recovery. Later contact or wider spacing changes the outcome.
+- A hit during recovery from a block or a miss earns three extra ticks of hit stun and a PUNISH notice. A strike during startup still earns COUNTER.
+- Tap I during hit pause after Miro’s front kick or Yuzo’s crescent kick. With 30 Focus and a clean opening hit, the fighter can interrupt recovery with Iron Rush or Rising Heel. A blocked or missed kick has no such shortcut.
+- For a directional skill, roll Down through Down-forward to Forward and press Light. Mirror the direction when facing left. The command lasts 15 simulation ticks with up to three ticks of button leniency at the end. The I shortcut still works.
+- Press H in Training to see the active strike in red and vulnerable regions in blue. When a kick misses, the leg remains exposed briefly. The overlay uses simulation coordinates, so use it to check animation alignment at different zoom levels.
+
+The simulation runs at 60 ticks per second. The displayed difference excludes the shared impact pause. The training readout measures timing, while each strike still has to reach the target.
+
+Design references include [Neon Fist](https://github.com/developerrutu/neon-fist) for frame-based hit detection, motion commands and special cancels, and [Fray](https://github.com/Pyxus/fray) for managing inputs and combat states. The implementation uses Arc Clash’s own moves, timing and code.
+
+### Jizo in Training
+
+| Input | Technique | Effect |
+| --- | --- | --- |
+| J | Ice Dart | Fire a fast high shard. Duck to let it pass overhead. |
+| K | Ice Lance | Throw a heavier, slower lance at torso height. Jump over it or guard. |
+| L | Guard | Hold to block or time the press for a parry. |
+| I | Frost Volley | Spend 30 Focus to launch three bolts, alternating high and low arcs before a straight shot. |
+| O | Winter Palace | Spend 100 Focus to send four arcing darts across the moonlit arena, then fire a larger spear. |
+
+Jizo starts Training at a distance. Press R to restore the starting positions. Each projectile follows a fixed path and shatters on contact or at maximum range. Interrupting Jizo stops upcoming launches. Shots already in flight continue unless the defender parries the volley. Training reports cumulative damage for each cast.
+
+### Yuzo in Training
+
+Yuzo uses open palms and changes legs between low and high kicks. The first two hits must land cleanly to unlock either finisher. Tap R between trials.
+
+| Input | Technique | Use |
+| --- | --- | --- |
+| J | Silk Palm | Step in with the lead palm. |
+| J J | Shin Tap | Kick low with the lead leg. Jump to avoid it. |
+| J J J | Twin Palms | Send the opponent out of reach and reset. |
+| J J K | Axe Heel | Drop the rear heel and stay close for another exchange. |
+| K | Crescent | Arc the rear leg high. Duck to avoid it. |
+| Hold away + K | Fade Kick | Spring away on hit or block. A miss leaves her exposed. |
+| I | Rising Heel | Lift the front leg to catch a jump. |
+| O | Sky Lotus | Leap into a spinning heel kick that launches the opponent. |
+
+Local Player 2 uses 1, 2, 5 and 6 for J, K, I and O. On touch, use Light, Heavy, Skill and Ult. All ultimates retain their charge sound and visual impact. Contact is silent.
 
 ### Miro motion playtest
 
@@ -130,6 +179,12 @@ From the project directory on macOS, replace the animation folder below with you
 npm run build -- ..
 npm test
 ```
+
+### Close combat and costumes
+
+The five-fighter build keeps five facial shapes from the original VRoid files for blinking, focused eyes and brows, exertion and pain. The outfits use joint-mounted details fitted to these exports. Editing a fighter’s proportions in VRoid may require adjusting the measurements in `costume.mjs`. Rebuild with `node pack.cjs ..` after changing a model. The original VRM files are read-only inputs.
+
+In Training, press K to check the close camera on a heavy hit. Press R and try J for a lighter response. The camera eases out as the fighters separate or jump. Reduced motion disables the extra camera movement. Hits, guards and damage still use the same simulation clock.
 
 ### Nari sword motion playtest
 

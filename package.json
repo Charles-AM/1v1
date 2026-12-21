@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "build": "node pack.cjs",
-    "test": "node --test combat.test.js motion.test.mjs"
+    "test": "node --test combat.test.js motion.test.mjs music.test.js"
   },
   "devDependencies": {
     "esbuild": "0.25.12",

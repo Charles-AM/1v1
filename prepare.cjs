@@ -36,10 +36,18 @@ async function prepare(dir,name){
     }
     return used.get(i);
   }
+  // Keep a small, named set of expression deltas. The facial submeshes
+  // share accessors, so each target only adds one copy to the offline file.
+  const features=['Fcl_BRW_Angry','Fcl_EYE_Angry','Fcl_EYE_Close','Fcl_MTH_I','Fcl_MTH_A'];
   for(const m of g.meshes){
+    const names=m.extras?.targetNames||[];
+    const active=features.filter(n=>names.includes(n));
     delete m.weights;delete m.extras;
+    if(active.length)m.extras={targetNames:active};
     for(const p of m.primitives){
-      delete p.targets;
+      if(active.length){
+        p.targets=active.map(n=>({POSITION:keep(p.targets[names.indexOf(n)].POSITION)}));
+      }else delete p.targets;
       p.indices=keep(p.indices);
       for(const key of Object.keys(p.attributes))p.attributes[key]=keep(p.attributes[key]);
     }

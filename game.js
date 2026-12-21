@@ -2,7 +2,7 @@
 (() => {
   const $=id=>document.getElementById(id);
   const touch=matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints>0;
-  const ui={screen:'menu',hero:0,opponent:1,slot:0,mode:'cpu',level:1,hover:null,muted:false,time:0,
+  const ui={screen:'menu',hero:0,opponent:1,slot:0,mode:'cpu',level:1,hover:null,muted:false,musicOff:false,time:0,
     shake:0,game:null,touch,sparks:[]};
   const layer=document.createElement('canvas');
   // Keep logical combat coordinates fixed. Match high-density screens up
@@ -12,9 +12,12 @@
   layer.width=$('arena').width=1280*density;
   layer.height=$('arena').height=720*density;
   const images={rivals:$('rivals')};
+  if(window.loadFighters)images.palace=$('palace');
   for(const stage of arenas)images[stage.id]=$(stage.id);
   ui.stage=arenas[0];
   try{
+    ui.musicOff=localStorage.getItem('arc-clash-music')==='off';
+    ui.muted=localStorage.getItem('arc-clash-muted')==='yes';
     const saved=localStorage.getItem('arc-clash-arena');
     ui.stage=arenas.find(stage=>stage.id===saved)||ui.stage;
   }catch{} // Storage is optional for local files.
@@ -40,29 +43,11 @@
     gain.gain.exponentialRampToValueAtTime(.0001,t+duration);
     osc.connect(gain);gain.connect(audio.destination);osc.start();osc.stop(t+duration);
   }
-  function ultimateSound(id,impact){
-    if(!audio||ui.muted)return;
+  function ultimateCharge(id){
     const pitch=[784,147,1175,415,587][id];
-    if(!impact){
-      sound(69,138,.48,'triangle',.14);
-      sound(pitch*.35,pitch,.42,'sine',.062);
-      sound(pitch*.7,pitch*1.5,.32,'sine',.036,.11);
-      return;
-    }
-    // A short filtered crack over a falling bass note and a fighter-specific tail.
-    const now=audio.currentTime,buf=audio.createBuffer(1,Math.floor(audio.sampleRate*.32),audio.sampleRate);
-    const data=buf.getChannelData(0);
-    for(let i=0;i<data.length;i++)data[i]=(Math.random()*2-1)*(1-i/data.length)**5;
-    const noise=audio.createBufferSource(),filter=audio.createBiquadFilter(),gain=audio.createGain();
-    noise.buffer=buf;filter.type='lowpass';
-    filter.frequency.setValueAtTime([8300,3200,11500,7100,5400][id],now);
-    filter.frequency.exponentialRampToValueAtTime(380,now+.23);
-    gain.gain.value=.28;noise.connect(filter);filter.connect(gain);gain.connect(audio.destination);noise.start();
-    sound(154,32,.53,'sine',.32);
-    sound(85,29,.54,'triangle',.24,.13);
-    const notes=[[1.5,2,1],[1,.5,.25],[2,2.5,3,4],[2,1,.5],[1,1.5,2,3]][id];
-    notes.forEach((n,i)=>sound(pitch*n,pitch*n*(id===2?.98:id===3?.24:.63),
-      id===2?.44:.21,id===1?'triangle':'sine',.073/(1+i*.25),i*.057));
+    sound(69,138,.48,'triangle',.14);
+    sound(pitch*.35,pitch,.42,'sine',.062);
+    sound(pitch*.7,pitch*1.5,.32,'sine',.036,.11);
   }
   function skillSound(id,hit){
     const tone=[820,115,1480,470,690][id];
@@ -76,10 +61,26 @@
     if(id===2||id===0)sound(tone*1.67,tone*1.31,.26,'sine',.05,.06);
     if(id===1)sound(81,29,.19,'triangle',.19,.056);
   }
+  const score=Music.create();
+  let intense=false;
+  function climax(){
+    const g=ui.game;
+    return ui.screen==='fight'&&g.phase==='fight'&&ui.mode!=='practice'&&
+      (g.remaining<=15*60||g.p.some(p=>p.hp<=250));
+  }
+  function mixScore(){
+    intense=climax();
+    score.setState({screen:ui.screen,stage:ui.stage.id,intense,
+      muted:ui.muted||ui.musicOff,hidden:document.hidden});
+  }
   function unlock(){
     if(!window.AudioContext)return;
     try{
-      audio ||= new AudioContext();
+      if(!audio){
+        audio=new AudioContext();
+        mixScore();
+        score.attach(audio);
+      }
       if(audio.state==='suspended')audio.resume().catch(()=>{});
     }catch{ui.muted=true;}
   }
@@ -89,11 +90,12 @@
     ui.shake*=-.65;
     if(g.phase==='intro'&&g.delay===40)sound(560,140,.38,'triangle',.2);
     for(const e of g.events){
-      if(e.type==='swing')sound(490,45,.135,'triangle');
+      if(e.type==='swing'&&e.key!=='ult')sound(490,45,.135,'triangle');
       if(e.type==='roll')sound(124,43,.22,'triangle',.12);
       if(e.type==='dash')sound(172,55,.16,'triangle');
       if(e.type==='charge'){
-        if(e.key==='ult'&&ui.rig)ultimateSound(g.p[e.side].id,false);
+        if(e.key==='ult')score.duck(.95);
+        if(e.key==='ult'&&ui.rig)ultimateCharge(g.p[e.side].id);
         else if(ui.rig)skillSound(g.p[e.side].id,false);
         else sound(160,760,.32,'sine',.06);
       }
@@ -102,23 +104,30 @@
       if(!['hit','block','parry'].includes(e.type))continue;
       const hit=e.type==='hit',parry=e.type==='parry';
       if(!reduced)ui.shake=hit?(e.key==='light'?3:8):2;
-      if(hit&&e.key==='ult'&&ui.rig){
-        ultimateSound(g.p[e.side].id,true);
-        continue;
+      // Ultimate contact is visual only. Keep the bespoke 3D impact and
+      // preserve the classic edition's particle burst without a hit cue.
+      if(hit&&e.key==='ult'&&ui.rig)continue;
+      if(e.key!=='ult'){
+        if(hit){
+          sound(181,37,.22,'sine',.29);
+          sound(630,55,.13,'sawtooth',.053);
+          if(e.key==='skill'){
+            if(ui.rig)skillSound(g.p[e.side].id,true);
+            else sound(136,28,.32,'triangle',.35);
+          }
+        }else sound(parry?1700:840,parry?900:450,.27,'triangle',.15);
       }
-      if(hit){
-        sound(181,37,.22,'sine',.29);
-        sound(630,55,.13,'sawtooth',.053);
-      }else sound(parry?1700:840,parry?900:450,.27,'triangle',.15);
+      // The projectile leaves its own debris at the collision point.
+      if(e.projectile)continue;
       const power=hit&&(e.key==='skill'||e.key==='ult');
       const colors=power?['#ffffff',Duel.fighters[g.p[e.side].id].glow,Duel.fighters[g.p[e.side].id].color]:
         ['#fffde6',hit?'#ffab37':'#98f2ff','#fff8ce'];
-      if(power&&ui.rig)skillSound(g.p[e.side].id,true);
-      else if(power)sound(e.key==='ult'?97:136,28,e.key==='ult'?.54:.32,'triangle',.35);
-      for(let i=0;i<(reduced?5:31);i++){
-        const angle=Math.random()*Math.PI*2, speed=3+Math.random()*13;
+      const physical=ui.rig&&hit&&!power;
+      const count=reduced?5:physical?(e.key==='heavy'?16:9):31;
+      for(let i=0;i<count;i++){
+        const angle=Math.random()*Math.PI*2, speed=3+Math.random()*(physical?7:13);
         ui.sparks.push({x:e.x,y:e.y,source:e.side,age:0,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,
-          color:colors[i%3],life:6+Math.random()*11});
+          color:colors[i%3],life:6+Math.random()*(physical?5:11)});
       }
     }
   }
@@ -151,11 +160,20 @@
     document.title='Arc Clash | '+(screen==='menu'?'Fighter Select':ui.stage.name);
     $('live').textContent=screen==='fight'?Duel.fighters[ui.hero].name+' versus '+Duel.fighters[ui.opponent].name+' at '+ui.stage.name:
       screen==='over'?Duel.fighters[ui.game.p[ui.game.winner].id].name+' wins':screen;
+    mixScore();
     buttonState='';
   }
   function activate(id){
     unlock();
-    if(id==='sound')ui.muted=!ui.muted;
+    if(id==='sound'||id==='music'){
+      if(id==='sound')ui.muted=!ui.muted;
+      else ui.musicOff=!ui.musicOff;
+      mixScore();
+      try{
+        localStorage.setItem('arc-clash-music',ui.musicOff?'off':'on');
+        localStorage.setItem('arc-clash-muted',ui.muted?'yes':'no');
+      }catch{}
+    }
     sound(390,520,.095,'sine',.045);
     if(id==='skill'||id==='ult'){
       if(ui.screen==='fight'&&ui.mode==='practice')inputs[0].press=id;
@@ -163,7 +181,10 @@
       ui.game=Duel.create(ui.mode,ui.hero,ui.level,Math.random,ui.opponent);
       ui.sparks=[];ui.shake=0;change('fight');
     }else if(id==='drill'){
-      ui.game.drill=!ui.game.drill;
+      const g=ui.game;
+      g.drill=g.unarmed&&g.drill===true?'reply':!g.drill;
+    }else if(id==='boxes'){
+      ui.boxes=!ui.boxes;
     }else if(id==='reset'){
       const drill=ui.game.drill;
       activate('restart');
@@ -223,6 +244,10 @@
       }
       return;
     }
+    if(ui.mode==='practice'&&ui.game.unarmed&&ev.code==='KeyH'){
+      if(!ev.repeat)activate('boxes');
+      return;
+    }
     if(ui.mode==='practice'&&Duel.fighters[ui.hero].training&&['KeyR','KeyT'].includes(ev.code)){
       if(!ev.repeat)activate(ev.code==='KeyR'?'reset':'drill');
       return;
@@ -254,7 +279,7 @@
     last=0;
   }
   addEventListener('blur',blur);
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)blur();});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)blur();mixScore();});
   const step=1000/60;
   function frame(now){
     const dt=last?Math.min(now-last,100):step;
@@ -268,10 +293,11 @@
         inputs[0].press=inputs[1].press=null;
         inputs[0].jumpWithKick=inputs[1].jumpWithKick=false;
         effects(ui.game);
+        if(intense!==climax())mixScore();
         if(ui.game.phase==='over')change('over');
         dirty=true;
       }else if(ui.screen==='menu'&&!reduced){
-        ui.time++;if(ui.time%3===0)dirty=true;
+        ui.time++;if(ui.time%(ui.rig?2:3)===0)dirty=true;
       }
     }
     if(dirty){sync(draw(ui));force=false;}
@@ -283,6 +309,7 @@
       $('load').textContent='Preparing five fighters…';
       ui.rig=await window.loadFighters(layer);
       installRoster(Duel);
+      ui.hero=1;ui.opponent=4;
     }
   }
   init().then(()=>{
