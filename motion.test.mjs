@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Bone,Quaternion,Vector3} from 'three';
 import {fitStrike} from './contact.mjs';
+import {swordSample} from './sword.mjs';
 import {makeWeapon} from './weapons.mjs';
 import {miroMotion,jabSample,strikeSample} from './motion.mjs';
 import duel from './combat.js';
@@ -418,5 +419,73 @@ test('sword and knife have clean bevels and trail anchors at their tips',()=>{
       assert(Math.abs(vertex.fromBufferAttribute(normal,i).length()-1)<1e-6);
     }
     assert(foundTip);
+  }
+});
+
+test('Nari carries each confirmed cut into the next from either side',()=>{
+  for(const face of [-1,1])for(const finish of ['light','heavy','skill','ult']){
+    const g=duel.create('practice',0),[p,q]=g.p;
+    p.face=face;q.x=p.x+face*150;
+    const hits=[];
+    for(let i=0;i<135;i++){
+      const last=p.attack;
+      duel.step(g,i===0||i===4?{press:'light'}:i===10?{press:finish}:{});
+      const a=p.attack;
+      if(!a)continue;
+      if(a!==last&&a.follow){
+        assert.equal(a.previousCut,last);
+        assert.deepEqual(swordSample({...a,t:0},1.47),swordSample(last,1.47));
+      }
+      if(g.events.some(e=>e.type==='hit')){
+        hits.push(a.key);
+        assert.equal(a.t,a.cutImpact);
+        const angle=t=>swordSample({...a,t},1.47)[4];
+        if(a.follow===0)assert(angle(a.t-1)>angle(a.t+1));
+        if(a.follow===1)assert(angle(a.t-1)<angle(a.t+1));
+      }
+    }
+    assert.deepEqual(hits,['light','light',finish]);
+  }
+});
+
+test('Nari returns to guard smoothly and keeps the impact pose during hit-stop',()=>{
+  for(const [key,m] of Object.entries(duel.moves[0])){
+    const a={key,m,follow:0,t:0};
+    for(const guard of [.62,1.47]){
+      const ready=swordSample(a,guard);
+      let last=ready;
+      for(let t=1;t<=m.total;t++){
+        const pose=swordSample({...a,t},guard);
+        assert(pose.every(Number.isFinite));
+        assert(Math.abs(pose[4]-last[4])<.6);
+        last=pose;
+      }
+      assert(last.every((v,i)=>Math.abs(v-ready[i])<1e-6));
+    }
+  }
+  const g=duel.create('practice',0),[p,q]=g.p;
+  q.x=p.x+207;
+  duel.step(g,{press:'light'});
+  const a=p.attack;
+  assert(a.cutImpact>a.m.wind+1);
+  for(let i=0;i<a.m.total&&!a.used;i++)duel.step(g);
+  assert(a.used&&g.freeze>0);
+  assert.equal(a.t,a.cutImpact);
+  const contact=swordSample(a,.62);
+  while(g.freeze){
+    duel.step(g);
+    assert.deepEqual(swordSample(a,.62),contact);
+  }
+});
+
+test('buffered sword finishers require a clean first hit',()=>{
+  for(const gap of [150,380]){
+    const g=duel.create('local',0),[p,q]=g.p;
+    g.phase='fight';q.x=p.x+gap;
+    for(let t=0;t<65;t++){
+      duel.step(g,t<3?{press:t===2?'heavy':'light'}:{},{guard:true});
+      assert(!p.attack||!p.attack.follow);
+    }
+    assert.equal(q.hp,1000);
   }
 });

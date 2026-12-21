@@ -70,6 +70,15 @@ const Duel = (() => {
     p.lastAttack=g.tick;
     p.lastMove=key;
     p.attack={key,m,t:0,used:false,follow:p.chain,form};
+    if(fighters[p.id].sword){
+      // Time the cut for the expected meeting point during a moving attack.
+      // Include the fading push from the last hit when chaining at max range.
+      const q=g.p[1-p.side],start=Math.floor(m.wind*.56);
+      const drift=(q.vx-p.vx)*(1-.8**(m.wind+1))/.2;
+      const gap=(q.x-p.x+drift)*p.face;
+      const steps=Math.ceil((gap-m.reach)*(m.wind+m.active-start)/m.drive);
+      p.attack.cutImpact=clamp(start+steps,m.wind+1,m.wind+m.active);
+    }
     if(key==='skill'&&fighters[p.id].special){
       const a=p.attack;
       a.special=fighters[p.id].special;
@@ -100,9 +109,10 @@ const Duel = (() => {
   }
   function queue(p,key,life){
     const a=p.attack;
-    if((a?.form==='jab'||a?.form==='cross')&&['light','heavy','skill','ult'].includes(key)){
-      // Save a fast third tap while waiting for the jab to connect.
-      if(a.form==='jab'&&p.buffer?.key==='light'){
+    const cut=fighters[p.id].sword&&a?.key==='light'&&a.follow<2;
+    if((cut||a?.form==='jab'||a?.form==='cross')&&['light','heavy','skill','ult'].includes(key)){
+      // Save a fast third tap while waiting for the opener to connect.
+      if((a.form==='jab'||cut&&!a.follow)&&p.buffer?.key==='light'){
         a.finish=key;return;
       }
       life=Math.max(life,a.m.wind+6);
@@ -171,7 +181,7 @@ const Duel = (() => {
         p.lastForward=g.tick;
       }
     }
-    let finish;
+    let finish,previousCut;
     if(p.attack){
       const a=p.attack;
       if(a.t>=a.m.total) p.attack=null;
@@ -179,6 +189,7 @@ const Duel = (() => {
         a.t>=a.m.wind+5 && !a.blocked && p.buffer &&
         ['light','heavy','skill','ult'].includes(p.buffer.key) && a.follow<2 &&
         p.meter>=moves[p.id][p.buffer.key].cost){
+        if(fighters[p.id].sword)previousCut=a;
         p.chain=a.follow+1;finish=a.finish;p.attack=null;
       }
     }
@@ -195,7 +206,8 @@ const Duel = (() => {
         p.vy=17.5;p.y=1;p.buffer=null;p.guarding=false;
       }else if(moves[p.id][key]){
         begin(g,p,key,input);p.buffer=null;
-        if(finish&&p.attack?.form==='cross')queue(p,finish,13);
+        if(previousCut)p.attack.previousCut=previousCut;
+        if(finish&&(previousCut||p.attack?.form==='cross'))queue(p,finish,13);
       }
     }
     // Lower into a dodge over four ticks. Committing to an action ends it.
@@ -269,6 +281,7 @@ const Duel = (() => {
   function resolve(g,p,q,a){
     const {key,m}=a;
     a.used=true;
+    if(a.cutImpact)a.cutImpact=a.t+1;
     a.contactDistance=Math.abs(q.x-p.x);
     if(a.special){a.contactAge=0;a.contactTick=a.t;}
     const height={jab:192,cross:215,uppercut:244,roundhouse:174,sweep:36,front:193,

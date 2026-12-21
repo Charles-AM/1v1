@@ -78,8 +78,8 @@ function technique(ctx,p,t,f,path){
       path([[x-25,143],[x+12,-h*.45],[x+20,139]],'#3183daba',f.glow,2);
       path([[x-7,128],[x+12,-h*.45],[x+16,54]],'#b5fbff');
     }
-  }else if(p.id===0||p.id===4){
-    ctx.save();ctx.translate(35,12);ctx.rotate(p.id===4?-.35:.24);
+  }else if(p.id===4){
+    ctx.save();ctx.translate(35,12);ctx.rotate(-.35);
     ctx.scale(reach-35,87);ctx.beginPath();
     ctx.arc(0,0,1,-1.64,.64);ctx.arc(0,0,.94,.64,-1.64,true);
     ctx.fillStyle=f.glow;ctx.fill();ctx.restore();

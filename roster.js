@@ -20,6 +20,7 @@ function installRoster(duel){
     {height:221,antiAir:true,help:'Catch jumping rivals with a rising kick.'}
   ];
   duel.fighters.forEach((f,i)=>f.special=specials[i]);
+  duel.fighters[0].sword=true;
   // Keep the variants separate from the four base buttons and from classic Ren.
   // Center separation for an extended leg, including the foot and the
   // opponent's near surface. Distances are in unzoomed arena pixels.
