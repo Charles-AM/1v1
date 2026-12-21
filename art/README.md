@@ -22,4 +22,4 @@ Wardrum Gate. The dramatic aftermath of a real medieval East Asian siege at dusk
 
 ### palace.webp
 
-Winter Palace is a temporary backdrop for Jizo’s ultimate in the five-fighter edition. The original AI-generated plate shows a moonlit valley between frozen imperial buildings above an icy floor. The game adds snow, mist, the frost streams and the breaking ice shell at runtime.
+Winter Palace is a temporary backdrop for Jizo’s ultimate in the five-fighter edition. The original AI-generated plate shows a moonlit valley between frozen imperial buildings above an icy floor. The game adds snow, mist, flying 3D crystals and impact fragments at runtime.

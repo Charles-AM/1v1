@@ -117,16 +117,17 @@
           }
         }else sound(parry?1700:840,parry?900:450,.27,'triangle',.15);
       }
+      // The projectile leaves its own debris at the collision point.
+      if(e.projectile)continue;
       const power=hit&&(e.key==='skill'||e.key==='ult');
       const colors=power?['#ffffff',Duel.fighters[g.p[e.side].id].glow,Duel.fighters[g.p[e.side].id].color]:
         ['#fffde6',hit?'#ffab37':'#98f2ff','#fff8ce'];
       const physical=ui.rig&&hit&&!power;
-      const contactColors=physical&&g.p[e.side].id===2?['#c4faff','#6cdafb','#ffffff']:colors;
       const count=reduced?5:physical?(e.key==='heavy'?16:9):31;
       for(let i=0;i<count;i++){
         const angle=Math.random()*Math.PI*2, speed=3+Math.random()*(physical?7:13);
         ui.sparks.push({x:e.x,y:e.y,source:e.side,age:0,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,
-          color:contactColors[i%3],life:6+Math.random()*(physical?5:11)});
+          color:colors[i%3],life:6+Math.random()*(physical?5:11)});
       }
     }
   }

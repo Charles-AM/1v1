@@ -14,11 +14,15 @@ function impactFrame(g,reduced){
 function ultimateFrame(g,reduced){
   const hit=g.ultimateHit;
   const p=hit?g.p[hit.side]:g.p.find(p=>p.attack?.key==='ult');
-  if(!p||(!hit&&g.phase!=='fight'))return null;
+  if(!p||(!hit&&(g.phase!=='fight'||p.attack.finished)))return null;
   const a=p.attack,age=hit?.age??0,clamp=x=>Math.min(1,Math.max(0,x));
   const intro=hit?0:a.t<=1?clamp((22-g.freeze)/22):1;
   const charge=hit?1:clamp(a.t/a.m.wind);
-  const fade=hit?clamp((44-age)/21):clamp(1-(a.t-a.m.wind)/(a.used?5:13));
+  // Keep the palace through the final projectile's flight, even on a whiff.
+  const flight=a?.m.volley;
+  const end=flight?a.m.wind+a.m.active-1:a?.m.wind;
+  const flying=flight&&g.shots.some(shot=>shot.attack===a);
+  const fade=hit?clamp((44-age)/21):flying?1:clamp(1-(a.t-end)/(a.used?5:13));
   if(!fade)return null;
   const strength=hit?fade:fade*(.45*intro+.55*charge);
   const punch=hit?Math.exp(-age*.07):0;
@@ -137,7 +141,7 @@ function ultimateArt(ctx,fx,tools){
     ctx.restore();
   }
   function foreground(hands){
-    if(id===2)return; // The cast and prison follow live fighters in iceArt.
+    if(id===2)return; // Projectiles render in the arena, including after an interruption.
     if(!hit){
       const [x,y]=hands[p.side];
       ctx.save();ctx.globalAlpha=fade;

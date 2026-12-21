@@ -251,7 +251,8 @@ test('training leaves room between fighters while all five opening lights still 
     const g=duel.create('practice',id),[p,q]=g.p;
     assert(q.x-p.x>=150);
     duel.step(g,{press:'light'});
-    for(let i=0;i<16&&!p.attack.used;i++)duel.step(g);
+    if(id===2)assert(q.x-p.x>400);
+    for(let i=0;i<(id===2?24:16)&&!p.attack.used;i++)duel.step(g);
     assert(p.attack.used);
     assert(!p.attack.kickGap);
   }
@@ -345,7 +346,8 @@ test('ultimate impact runs once on a confirmed hit and expires independently of 
           const fx=g.ultimateHit;
           assert.equal(fx.id,id);assert.equal(fx.face,face);
           assert.equal(fx.age,count++);
-          assert.equal(fx.damage,duel.moves[id].ult.damage);
+          if(id===2&&result==='break')assert.equal(fx.damage,184);
+          else assert.equal(fx.damage,duel.moves[id].ult.damage);
           if(fx.age<15)assert(g.freeze>0);
         }
       }
@@ -386,16 +388,6 @@ test('Petal Step retreats only after a clean strike',()=>{
   }
 });
 
-test('Flash Freeze marks a fixed spot that a moving opponent can escape',()=>{
-  const g=duel.create('local',2),[p,q]=g.p;
-  g.phase='fight';q.x=p.x+200;
-  const mark=q.x;
-  for(let t=0;t<30;t++){
-    duel.step(g,t?{}:{press:'skill'},{right:true});
-    assert.equal(p.attack.mark,mark);
-  }
-  assert(q.x-p.x<p.attack.m.reach);assert.equal(q.hp,1000);
-});
 test('Shadow Slip passes under a light attack during the approach',()=>{
   const g=duel.create('local',3),[p,q]=g.p;
   g.phase='fight';q.x=p.x+151;
@@ -861,74 +853,99 @@ test('a new action blends from the interrupted pose and reaches contact without 
   assert.equal(sample(0,'ready',0),0);
 });
 
-function iceMatch(key,side=0,defend=''){
+function castIce(key,side=0,gap=446,defense=()=>({})){
   const g=duel.create('local',side?1:2,1,Math.random,side?2:1);
   g.phase='fight';
-  const p=g.p[side],q=g.p[1-side];
-  p.meter=100;
-  q.x=p.x+225*p.face;
-  if(defend==='break')q.guard=8;
-  if(defend==='ko')q.hp=1;
-  for(let i=0;i<80;i++){
-    const input=i?{}:{press:key};
-    const guard=defend==='block'||defend==='break'||(defend==='parry'&&p.attack?.t>=p.attack?.m.wind-1);
-    const rival={guard};
-    if(defend==='jump'&&p.attack?.t===p.attack?.m.wind-4)rival.press='jump';
-    duel.step(g,...(side?[rival,input]:[input,rival]));
-    if(g.events.some(e=>['hit','block','parry'].includes(e.type)))break;
+  const p=g.p[side],q=g.p[1-side],events=[];
+  p.meter=100;p.x=side?1090:190;q.x=p.x+p.face*gap;
+  function tick(i){
+    const caster=i?{}:{press:key},other=defense(g,p,q,i);
+    duel.step(g,...(side?[other,caster]:[caster,other]));
+    for(const e of g.events)events.push({...e,tick:g.tick});
   }
-  return {g,p,q};
+  return {g,p,q,events,tick,run(n=160){for(let i=0;i<n;i++)tick(i);}};
 }
-test('Jizo locks either side on hit, shatters and releases in the original stun window',()=>{
-  for(const side of [0,1])for(const key of ['skill','ult']){
-    const {g,p,q}=iceMatch(key,side);
-    const {x,hp}=q;
-    const m=duel.moves[2][key];
-    assert.equal(hp,1000-m.damage);
-    assert.equal(q.ice.palace,key==='ult');
-    assert.equal(q.stun,m.stun);
-    while(g.freeze)duel.step(g);
-    assert(q.ice.age>0);
-    for(let i=0;i<m.stun;i++){
-      const locked=q.stun>q.ice.release;
-      duel.step(g,{right:true},{left:true});
-      if(locked)assert.equal(q.x,x);
-      else assert((q.x-x)*p.face>0);
-      assert.equal(q.hp,hp);
+
+test('ice projectiles travel in either direction and hit once per shot at the defender',()=>{
+  for(const side of [0,1])for(const key of ['light','heavy','skill','ult']){
+    const {g,p,q,events,tick}=castIce(key,side);
+    const {volley,damage,wind,cost}=duel.moves[2][key];
+    const x=p.x,distances=[];
+    for(let i=0;i<165;i++){
+      tick(i);
+      for(const s of g.shots){
+        assert.equal(s.dir,p.face);
+        assert.equal(s.x,x+p.face*(volley.hand+s.travel));
+        if(!s.index)distances.push(s.travel);
+      }
+      for(const e of g.events.filter(e=>e.type==='hit')){
+        assert.equal(e.x,q.x-24*p.face);
+        assert(e.projectile);
+      }
     }
-    assert.equal(q.stun,0);
-    duel.step(g);
-    assert.equal(q.ice,null);
+    const hits=events.filter(e=>e.type==='hit');
+    assert.deepEqual(hits.map(e=>e.damage),volley.damage);
+    assert.equal(hits[0].tick,wind+Math.ceil((446-volley.hand-24)/volley.speed));
+    assert(distances.length>9);
+    assert.equal(q.hp,1000-damage);
+    assert.equal(p.x,x);
+    if(cost)assert(p.meter<100-cost+10);
+    assert.equal(g.shots.length+g.fragments.length,0);
   }
 });
-test('ice stalls a jump and restores momentum on fracture',()=>{
-  for(const key of ['skill','ult']){
-    const {g,q}=iceMatch(key,1,'jump');
-    const {y,vy}=q;
-    assert(y>0&&vy>0);
-    while(g.freeze||q.stun>q.ice.release)duel.step(g);
-    assert.equal(q.y,y);assert.equal(q.vy,vy);
-    duel.step(g);assert.equal(q.y,y+vy);
-    for(let t=0;t<60;t++)duel.step(g);
-    assert.equal(q.y,0);assert.equal(q.ice,null);
+test('a high dart passes a crouch, the lance catches it, and a timed jump clears the lance',()=>{
+  for(const [key,defense,damage] of [
+    ['light',()=>({duck:true}),0],['heavy',()=>({duck:true}),132],
+    ['heavy',(g,p,q,i)=>i===19?{press:'jump'}:{},0]]){
+    const {run,q}=castIce(key,0,446,defense);run();
+    assert.equal(q.hp,1000-damage);
   }
 });
-test('ice respects blocks and perfect parries but traps a broken guard',()=>{
-  for(const key of ['skill','ult'])for(const defense of ['block','parry','break']){
-    const {g,q}=iceMatch(key,0,defense);
-    if(defense==='break'){
-      assert.equal(q.notice,'GUARD BREAK');assert(q.ice);
-    }else{
-      assert(g.events.some(e=>e.type===defense));
-      assert(!q.ice);assert(!g.ultimateHit);
-    }
+test('a retreat extends flight time and a shot expires at its actual range',()=>{
+  for(const gap of [300,500]){
+    const {run,q,events,g}=castIce('light',0,gap,()=>({right:true}));run();
+    assert.equal(g.shots.length,0);
+    if(gap===500)assert.equal(q.hp,1000);
+    else assert(events.find(e=>e.type==='hit').tick>18);
   }
 });
-test('ice breaks on a knockout and cannot carry over to the next round',()=>{
-  const {g,q}=iceMatch('ult',0,'ko');
-  assert(q.ice);assert.equal(g.phase,'finish');
-  for(let t=0;t<65;t++)duel.step(g);
-  assert.equal(q.ice,null);
-  for(let t=0;t<90;t++)duel.step(g);
-  assert.equal(g.round,2);assert(!g.p[1].ice);
+test('a perfect parry clears a volley and a regular guard absorbs each projectile',()=>{
+  for(const timed of [true,false]){
+    const {run,q,events}=castIce('skill',0,446,(g,p,q,i)=>({guard:!timed||i>=28}));
+    run();
+    assert.equal(events.filter(e=>e.type==='hit').length,0);
+    assert.equal(events.filter(e=>e.type==='block').length,timed?0:3);
+    assert.equal(events.filter(e=>e.type==='parry').length,timed?1:0);
+    assert.equal(q.hp,timed?1000:993);
+  }
+});
+test('a launched shard survives interruption while future launches stop',()=>{
+  const {g,tick,q,p,events}=castIce('skill',0,446);
+  for(let i=0;i<17;i++)tick(i);
+  assert.equal(g.shots.length,1);
+  p.attack=null;p.stun=p.stunMax=20;p.face=-1;
+  for(let i=17;i<80;i++)tick(i);
+  assert.equal(q.hp,972);
+  assert.equal(events.filter(e=>e.type==='hit').length,1);
+  assert.equal(g.shots.length,0);
+});
+test('a knockout clears live shots and a new round starts with no fragments',()=>{
+  const {g,run,q}=castIce('ult');q.hp=1;run(80);
+  assert.equal(g.phase,'finish');assert.equal(g.shots.length,0);
+  for(let t=0;t<145;t++)duel.step(g);
+  assert.equal(g.round,2);assert.equal(g.fragments.length,0);
+});
+test('crystal geometry has finite normals and the mesh pool resets between frames',async()=>{
+  const {Scene}=await import('three');
+  const {icePool}=await import('./crystals.mjs');
+  const scene=new Scene(),draw=icePool(scene);
+  const c={x:50,y:204,dir:-1,length:90,radius:12,roll:.7,tilt:.2};
+  draw([c,c]);
+  const [m,n]=scene.children;
+  assert.equal(m.geometry,n.geometry);
+  assert(m.geometry.attributes.normal.array.every(Number.isFinite));
+  assert.equal(m.position.y,516);
+  assert.equal(m.scale.x,-90);
+  draw([]);assert(!m.visible&&!n.visible);
+  draw([c]);assert(m.visible&&!n.visible);assert.equal(scene.children.length,2);
 });

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {icePool} from './crystals.mjs';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {swordSample,restingReach,spinSample,spinEdge} from './sword.mjs';
 import {seatJian,turnIntoCut,wrapFingers} from './jian.mjs';
@@ -15,13 +16,7 @@ const mix=(a,b,t)=>a+(b-a)*t;
 const ease=t=>{t=min(1,max(0,t));return t*t*(3-2*t);};
 // A thin grazing highlight separates hair, sleeves and boots from the stage.
 // Compress highlights so bright cloth keeps its folds under the key light.
-function fighterLight(shader,frost){
-  // The ice line moves in arena space across every skinned material. Use
-  // the final vertex position so bent knees and loose sleeves freeze too.
-  shader.uniforms.iceLine=frost;
-  shader.vertexShader='varying float stageHeight;\n'+shader.vertexShader.replace(
-    '#include <project_vertex>', '#include <project_vertex>\n stageHeight=(modelMatrix*vec4(transformed,1.0)).y;');
-  shader.fragmentShader='varying float stageHeight; uniform float iceLine;\n'+shader.fragmentShader;
+function fighterLight(shader){
   shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
     float edge = 1.0 - abs(normal.z);
     float rim = edge*edge * (0.24 + 0.76*smoothstep(-0.35,0.6,normal.y));
@@ -30,17 +25,13 @@ function fighterLight(shader,frost){
     outgoingLight *= 1.0 - 0.39 * lightFabric * smoothstep(0.35,0.91,edge);
     vec3 bright = max(outgoingLight - 0.68, vec3(0.0));
     outgoingLight -= bright * (bright / (bright + 0.32));
-    float coat = 1.0-smoothstep(iceLine-15.0,iceLine+15.0,stageHeight);
-    vec3 glacier = outgoingLight.bgr*vec3(.22,.61,.83) + vec3(.035,.15,.23)
-                 + pow(edge,2.0)*vec3(.48,.71,.82);
-    outgoingLight = mix(outgoingLight,glacier,coat*.86);
     #include <opaque_fragment>
   `);
 }
 function fighter(gltf,id,clip){
   const body=gltf.scene,group=new T.Group(),bones={};
   group.add(body);
-  const faces=[],frost={value:-1000};
+  const faces=[];
   body.traverse(m=>{
     if(m.isBone)bones[m.name]=m;
     if(!m.isMesh)return;
@@ -63,7 +54,7 @@ function fighter(gltf,id,clip){
       mat.map.generateMipmaps=true;
       mat.map.anisotropy=4;
     }
-    if(!/Eye|Brow|Mouth/.test(mat.name))mat.onBeforeCompile=shader=>fighterLight(shader,frost);
+    if(!/Eye|Brow|Mouth/.test(mat.name))mat.onBeforeCompile=fighterLight;
     if(mat.transparent){mat.depthWrite=false;mat.alphaTest=.05;}
     if(mat.name.includes('Highlight'))m.renderOrder=3;
     if(mat.name.includes('Brow')||mat.name.includes('Eyeline'))m.renderOrder=2;
@@ -178,9 +169,8 @@ function fighter(gltf,id,clip){
     const landing=neutral?flow.land:0;
     const state=ko||won?'finish':p.stun?'hurt':a||(p.dash?'dash':air?'air':
       p.guarding?'guard':p.duck?'duck':p.walk?'walk':'ready');
-    const locked=p.ice&&p.ice.breakAge==null;
-    const hurt=ko||!p.stun?0:locked?.52:sin(PI*.65*p.stun/p.stunMax)*(.14+.86*ease((p.stunMax-p.stun)/3));
-    const breath=locked?0:flow.breath,step=flow.step*free;
+    const hurt=ko||!p.stun?0:sin(PI*.65*p.stun/p.stunMax)*(.14+.86*ease((p.stunMax-p.stun)/3));
+    const breath=flow.breath,step=flow.step*free;
     const sway=flow.sway*free;
     // Give the knife and spell gestures room to unwind through the
     // shoulder before the hand reaches full extension.
@@ -195,7 +185,7 @@ function fighter(gltf,id,clip){
     const spin=cut&&kind==='heavy'?spinSample(a):null;
     const strike=cut?cut[1]:release*(1-recover),load=cut?cut[0]:wind*(1-release);
     const impact=rival?.impact;
-    const flinch=impact&&!locked?impact.force*ease((impact.age+1)/4)*(1-ease((impact.age-5)/10)):0;
+    const flinch=impact?impact.force*ease((impact.age+1)/4)*(1-ease((impact.age-5)/10)):0;
     const pain=max(hurt,flinch);
     const weights=expression(id,t,ko||p.stun?0:min(1,strike+.55*load),pain,ko);
     for(const face of faces){
@@ -210,7 +200,7 @@ function fighter(gltf,id,clip){
     // tracking the opponent in the arena plane as the hip turns.
     const chamber=kick?wind*(1-ease((recover-.36)/.64)):0;
     const extension=kick?release*(1-ease(recover/.55)):0;
-    const jab=kind==='light'&&a.follow%2===0&&id!==0&&id!==3&&!lunging&&form!=='riposte';
+    const jab=kind==='light'&&(id===2||a.follow%2===0)&&id!==0&&id!==3&&!lunging&&form!=='riposte';
     const low=id===3?.18:0,duck=neutral?flow.duck:ease(p.duck||0);
     const dashDir=(p.dashDir||p.face)*p.face;
     const burst=run*sin(PI*(1-(p.dash||0)/12));
@@ -261,7 +251,7 @@ function fighter(gltf,id,clip){
       if(id===4){pitch=front?1.03:.38;bend=front?.92:1.88;yaw=front?.13:.81;spread=front?.23:.31;}
       pitch+=.02*breath-.16*s*step;
       pitch=mix(pitch,.82,guard);bend=mix(bend,1.85,guard);spread=mix(spread,.14,guard);
-      const gesture=special&&(id===2||id===3);
+      const gesture=(jizo&&kind&&kind!=='light')||(special&&id===3);
       if(cut){
         if(front){
           // Draw the free hand back as the sword shoulder comes forward.
@@ -285,22 +275,16 @@ function fighter(gltf,id,clip){
       }
       if(gesture&&!front){
         // Preserve the contact orientation of the casting hand and knife.
-        yaw=mix(yaw,weapon?-.14:.58,strike);
+        yaw=mix(yaw,weapon?-.14:jizo?.43:.58,strike);
         spread=mix(spread,.05,strike);
       }
-      if(jizo&&kind==='heavy'){
-        // Scoop the wave up with the rear palm. The lead hand folds back
-        // as the shoulders roll forward through the release.
-        pitch=mix(pitch,front?1.18:-.31,load);
-        bend=mix(bend,front?.61:1.24,load);
-        pitch=mix(pitch,front?.28:1.32,strike);
-        bend=mix(bend,front?1.87:.36,strike);
-        spread=mix(spread,front?.44:.13,strike);
-      }
-      if(skill&&id===2){
-        pitch=mix(pitch,front?.38:2.47,load);
-        pitch=mix(pitch,front?1.12:.88,strike);
-        bend=mix(bend,front?1.26:.22,strike);
+      if(jizo&&(kind==='heavy'||skill)){
+        // Gather the shot near the ribs, then send the rear palm forward.
+        pitch=mix(pitch,front?1.12:skill?.55:-.08,load);
+        bend=mix(bend,front?.87:1.62,load);
+        pitch=mix(pitch,front?.44:skill?.77:.73,strike);
+        bend=mix(bend,front?1.57:.23,strike);
+        spread=mix(spread,front?.39:.1,strike);
       }
       if(skill&&id===3){
         pitch=mix(pitch,front?.62:-.81,load);
@@ -309,7 +293,7 @@ function fighter(gltf,id,clip){
       }
       if(ultimate&&id===2){
         pitch=mix(pitch,2.31+(.25*s),load);bend=mix(bend,.86,load);
-        pitch=mix(pitch,1.35+.18*s,strike);bend=mix(bend,.23,strike);
+        pitch=mix(pitch,.83+.1*s,strike);bend=mix(bend,.23,strike);
         spread=mix(spread,.17,load+strike);
       }
       if(ultimate&&id===3){
@@ -344,7 +328,14 @@ function fighter(gltf,id,clip){
       arm.rotation.set(-pitch,yaw,-s*(PI/2-spread),'YXZ');
       elbow.rotation.set(0,-s*bend,0);
       hand.rotation.set(0,0,id===4?s*(.21+(lotus&&!kick&&(front||lotus.twin)?.56*lotus.drive:0)):0);
-      if(jizo&&a)hand.rotateZ(s*(front===jab||ultimate?.53:.18)*(strike-.35*load));
+      if(jizo&&a){
+        hand.rotateZ(s*(.61*strike-.26*load));
+        const v=a.m.volley;
+        if(v&&a.t>=a.m.wind&&a.t<=a.m.wind+a.m.active+v.interval&&v.interval>1){
+          const recoil=sin(PI*(a.t-a.m.wind)/v.interval)**2;
+          if(!front||ultimate){elbow.rotateY(-s*.29*recoil);arm.rotateX(.17*recoil);}
+        }
+      }
       let lift=(jizo?.09:.26)*s;
       let knee=(jizo?.08:.35)+.1*guard+low;
       if(!a&&!air&&!ko&&!won&&!hurt&&!run){
@@ -599,8 +590,6 @@ function fighter(gltf,id,clip){
     const scale=(portrait?size:heightPx*size)/height;
     group.scale.set(scale*p.face,scale,scale);
     group.position.set(x,720-y,0);
-    frost.value=p.ice?720-y-16+(heightPx+41)*size*ease((p.ice.age+2)/(p.ice.palace?17:11))*
-      (1-ease((p.ice.breakAge??0)/6)):-1000;
     return [x+tip.x*scale*p.face,y-tip.y*scale];
   }};
 }
@@ -629,6 +618,7 @@ window.loadFighters=async canvas=>{
   const rim=new T.DirectionalLight(0xffcfac,2.1);
   rim.position.set(-3,5,-5);
   scene.add(sky,key,rim);
+  const drawIce=icePool(scene);
   const faces=[],models=[],loader=new GLTFLoader();
   for(const asset of window.arcAssets){
     const image=new Image();image.src=asset.face;await image.decode();faces.push(image);
@@ -642,5 +632,5 @@ window.loadFighters=async canvas=>{
       for(const m of models)m.group.visible=false;
     },
     fight(p,...args){const m=models[p.id];m.group.visible=true;return m.draw(p,...args);},
-    render(){renderer.render(scene,camera);}};
+    render(crystals){drawIce(crystals);renderer.render(scene,camera);}};
 };

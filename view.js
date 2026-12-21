@@ -180,7 +180,7 @@ function createView(canvas,layer,images){
       const hands=[];
       for(const p of g.p){
         const x=sx(p.x)+shake,y=camY-p.y*.89;
-        const ko=!(p.ice&&p.ice.breakAge==null)&&g.phase!=='fight'&&!film?.hit&&g.winner!==-1&&g.winner!==p.side;
+        const ko=g.phase!=='fight'&&!film?.hit&&g.winner!==-1&&g.winner!==p.side;
         const size=zoom*(p.id?1.035:1)*(touch ? .88 : 1);
         ctx.save();ctx.translate(x,camY+3);ctx.scale(1,.137);
         let shadow=ctx.createRadialGradient(0,0,0,0,0,117*size);
@@ -194,14 +194,16 @@ function createView(canvas,layer,images){
           const rival={impact:g.closeHit?.target===p.side?g.closeHit:null,
             distance:distance*zoom/scale,contact:(p.attack?.contactDistance??gap)*zoom/scale,
             elevation:(q.y-p.y)*.89/scale,
-            height:([278,296,304,286,273][q.id]||285)-q.duck*74,guarding:q.guarding};
+            height:(roster[q.id].height||285)-q.duck*74,guarding:q.guarding};
           hands.push(ui.rig.fight(p,x,y,scale,g.tick,ko,!film?.hit&&g.winner===p.side,false,rival));
           continue;
         }
         mesh.view(x,y,size,p.face,(x-640)*.00013*p.face+.04*sin(g.tick*.032),p.hit>6);
         hands.push(Models.draw(mesh,p,g.tick,ko,g.winner===p.side));
       }
-      if(mesh)mesh.finish();else ui.rig.render();
+      const frost=ui.rig&&g.p.some(p=>p.id===2)&&iceArt(ctx,g,hands,
+        {path,sx,camY,zoom,shake,touch,reduced:ui.reduced});
+      if(mesh)mesh.finish();else ui.rig.render(frost?.crystals);
       function strikeTrail(p){
         const a=p.attack,f=roster[p.id],[hx,hy]=hands[p.side];
         // Store points in arena space so zoom, shake and hit-stop don't
@@ -229,8 +231,6 @@ function createView(canvas,layer,images){
         }
         ctx.restore();
       }
-      const frost=ui.rig&&g.p.some(p=>p.id===2)&&iceArt(ctx,g,hands,
-        {path,sx,camY,zoom,shake,touch,reduced:ui.reduced,film});
       if(frost)frost.behind();
       // The backhand travels behind Nari while her back faces the camera.
       if(ui.rig&&!ui.reduced){
@@ -240,7 +240,7 @@ function createView(canvas,layer,images){
       for(const p of g.p){
         const x=sx(p.x)+shake,y=camY-p.y*.89, f=roster[p.id],a=p.attack;
         ctx.save();ctx.translate(x,y);ctx.scale(p.face*zoom*(touch ? .88 : 1),zoom*(touch ? .88 : 1));
-        if(p.guarding&&p.id!==2){
+        if(p.guarding){
           ctx.translate(0,68*p.duck);
           ctx.lineWidth=p.parry?7:4;ctx.strokeStyle=p.parry?white:f.glow;
           ctx.fillStyle=f.color+'29';ctx.beginPath();ctx.ellipse(48,-138,58,99,0,-1.49,1.49);
@@ -310,7 +310,7 @@ function createView(canvas,layer,images){
       for(const s of ui.sparks){
         const source=g.p[s.source],move=source?.attack;
         // Anchor a burst once to the rendered limb, including zoom and jump height.
-        if(ui.rig&&!s.anchored&&move?.used&&!(source.id===2&&move.key==='skill')){
+        if(ui.rig&&!s.anchored&&move?.used){
           const [hx,hy]=hands[s.source];
           const offset=source.id===0||source.id===3?0:move.key==='heavy'||source.id===4?17:10;
           s.x=mid+(hx-shake-640)/zoom+source.face*offset+s.age*s.vx/zoom;

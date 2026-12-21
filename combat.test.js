@@ -109,8 +109,16 @@ test('all five fighters support all pairings, round resets and move windows',()=
         g.phase='fight';g.p[0].meter=100;g.p[1].x=g.p[0].x+139;
         step(g,{press:key});run(g,m.wind-1+g.freeze);
         assert.equal(g.p[1].hp,1000);
-        step(g);
-        assert.equal(g.p[1].hp,1000-m.damage);
+        if(m.volley){
+          const flight=Math.max(1,Math.ceil((139-24-m.volley.hand)/m.volley.speed));
+          run(g,flight-1);
+          assert.equal(g.p[1].hp,1000);
+          step(g);
+          assert.equal(g.p[1].hp,1000-m.volley.damage[0]);
+        }else{
+          step(g);
+          assert.equal(g.p[1].hp,1000-m.damage);
+        }
         run(g,90);
         assert.equal(g.p[1].hp,1000-m.damage);
       }
@@ -129,8 +137,13 @@ test('Jizo controls distance, Yuzo launches and Hikuto closes a gap',()=>{
       const g=fight(id,distance);
       step(g,{press:'skill'});run(g,21);
       const [p,q]=g.p;
+      if(id===2){
+        assert.equal(q.hp,1000);
+        assert(g.shots.length>0);
+        run(g,24);
+        assert.equal(q.hp,1000-moves[2].skill.damage);
+      }
       assert(q.hp<1000);
-      if(id===2)assert.equal(q.notice,'FROZEN');
       if(id===3)assert(p.x>570);
       if(id===4)assert(q.vy>0);
     }
@@ -252,7 +265,7 @@ test('ultimate artwork renders across charge, impact and recovery with reduced m
   for(const id of duel.fighters.keys()){
     const g=duel.create('practice',id);
     let sawHit=false,zoomed=false;
-    for(let i=0;i<130;i++){
+    for(let i=0;i<160;i++){
       duel.step(g,i===0?{press:'ult'}:{});
       for(const reduced of [true,false]){
         const frame=ctx.ultimateFrame(g,reduced);
