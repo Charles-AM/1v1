@@ -66,7 +66,7 @@
   function climax(){
     const g=ui.game;
     return ui.screen==='fight'&&g.phase==='fight'&&ui.mode!=='practice'&&
-      (g.remaining<=15*60||g.p.some(p=>p.hp<=250));
+      (g.remaining<=15*60||g.p.some(p=>p.hp<=p.maxHp*.25));
   }
   function mixScore(){
     intense=climax();
@@ -107,7 +107,7 @@
       if(!reduced)ui.shake=hit?(quietSpecial&&e.key==='ult'?0:e.key==='light'?3:8):2;
       // Ultimate contact is visual only. Keep the bespoke 3D impact and
       // preserve the classic edition's particle burst without a hit cue.
-      if(hit&&e.key==='ult'&&ui.rig)continue;
+      if(hit&&e.key==='ult'&&ui.rig&&!e.barrage)continue;
       if(e.key!=='ult'){
         if(hit){
           sound(181,37,.22,'sine',.29);
@@ -121,10 +121,10 @@
       // The projectile leaves its own debris at the collision point.
       if(e.projectile)continue;
       const power=hit&&(e.key==='skill'||e.key==='ult')&&!quietSpecial;
-      const colors=power?['#ffffff',Duel.fighters[g.p[e.side].id].glow,Duel.fighters[g.p[e.side].id].color]:
+      const colors=e.barrage?['#c3e7ff','#81bcf0','#edf7ff']:power?['#ffffff',Duel.fighters[g.p[e.side].id].glow,Duel.fighters[g.p[e.side].id].color]:
         ['#fffde6',hit||quietSpecial?'#ffab37':'#98f2ff','#fff8ce'];
       const physical=ui.rig&&hit&&!power;
-      const count=reduced?5:physical?(e.key==='heavy'?16:9):31;
+      const count=e.barrage?(reduced?3:e.finisher?12:6):reduced?5:physical?(e.key==='heavy'?16:9):31;
       for(let i=0;i<count;i++){
         const angle=Math.random()*Math.PI*2, speed=3+Math.random()*(physical?7:13);
         ui.sparks.push({x:e.x,y:e.y,source:e.side,age:0,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,

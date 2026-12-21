@@ -2,6 +2,7 @@
 // All gameplay runs at 60 Hz. Coordinates are stage pixels, positive y is up.
 const Duel = (() => {
   const clamp = (x,l,h) => Math.max(l,Math.min(x,h));
+  const maxHealth=1500;
   const fighters = [
     {name:'Nari', style:'Plum blade', skill:'Petal Step', ultimate:'Thousand Petals',
      color:'#ff495c', glow:'#ffbdad', speed:4.8},
@@ -19,7 +20,7 @@ const Duel = (() => {
   ];
   function player(id,side){
     return {id,side,x:side?852:428,face:side?-1:1,y:0,vy:0,vx:0,walk:0,stride:0,
-      hp:1000,trail:1000,meter:35,guard:100,guardDelay:0,guarding:false,parry:0,duck:0,
+      hp:maxHealth,trail:maxHealth,maxHp:maxHealth,meter:35,guard:100,guardDelay:0,guarding:false,parry:0,duck:0,
       parryDelay:0,stun:0,stunMax:0,dash:0,dashDelay:0,dashDir:1,hit:0,
       roll:null,rollDelay:0,lastBack:-Infinity,prevDir:0,attack:null,buffer:null,chain:0,combo:0,comboTime:0,notice:'',noticeTime:0};
   }
@@ -291,7 +292,12 @@ const Duel = (() => {
   }
   function contacts(p,q){
     const a=p.attack;
-    if(!a || a.m.volley || a.used || a.t<a.m.wind || a.t>=a.m.wind+a.m.active)return false;
+    if(!a||a.m.volley||a.t<a.m.wind||a.t>=a.m.wind+a.m.active)return false;
+    const barrage=a.m.barrage;
+    if(barrage){
+      const index=(a.t-a.m.wind)/barrage.interval;
+      if(!Number.isInteger(index)||index>=barrage.damage.length||index>0&&!a.barrageLanded)return false;
+    }else if(a.used)return false;
     const d=(q.x-p.x)*p.face;
     if(d < -22 || d>a.m.reach)return false;
     if(q.dash>=6 && q.dash<=10)return false;
@@ -313,7 +319,10 @@ const Duel = (() => {
   }
   function resolve(g,p,q,a,shot){
     const {key,m}=a,dir=shot?.dir??p.face;
-    const intermediate=shot&&!shot.last;
+    const barrage=m.barrage;
+    const index=barrage?(a.t-m.wind)/barrage.interval:0;
+    const intermediate=shot&&!shot.last||barrage&&index<barrage.damage.length-1;
+    const powerDamage=barrage?barrage.damage[index]:m.damage;
     a.used=true;
     if(a.cutImpact)a.cutImpact=a.t+1;
     a.contactDistance=Math.abs(q.x-p.x);
@@ -322,9 +331,9 @@ const Duel = (() => {
     const height={palm:184,shin:65,palms:162,axe:187,crescent:217,fade:136,
       jab:192,cross:215,uppercut:244,roundhouse:174,sweep:36,lowJab:114,front:193,
       flying:74,lunge:172,riposte:215}[a.form]??(fighters[p.id].karate?(key==='ult'?244:215):145);
-    const y=shot?.height??a.special?.height??(key==='ult'&&fighters[p.id].lotus?174:height);
+    const y=barrage?(intermediate?190+(index%2)*22:244):shot?.height??a.special?.height??(key==='ult'&&fighters[p.id].lotus?174:height);
     const impact={key,attackId:p.id,x:shot?.x??q.x-dir*(q.guarding?46:24),
-      y:shot?shot.base+y:clamp(p.y+y,q.y+26,q.y+250),projectile:!!shot};
+      y:shot?shot.base+y:clamp(p.y+y,q.y+26,q.y+250),projectile:!!shot,barrage:!!barrage,finisher:!!barrage&&!intermediate};
     if(q.attack?.form==='intercept'&&q.attack.t<q.attack.m.wind&&
        (key==='light'||key==='heavy')&&Math.abs(q.x-p.x)<=170){
       stagger(p,23);
@@ -344,7 +353,7 @@ const Duel = (() => {
       q.guard=Math.max(0,q.guard-guardDamage);
       q.guardDelay=50;q.vx=dir*(intermediate?1:m.push)*.55;
       if(q.guard>0){
-        q.hp=Math.max(1,q.hp-(key==='light'?0:Math.floor((shot?.damage??m.damage)*.09)));
+        q.hp=Math.max(1,q.hp-(key==='light'?0:Math.floor((shot?.damage??powerDamage)*.09)));
         g.freeze=3;notice(q,'GUARD',18);event(g,'block',q,impact);return;
       }
     }
@@ -352,12 +361,13 @@ const Duel = (() => {
     const counter=q.attack && q.attack.t<q.attack.m.wind;
     const scaling=key==='light' && p.repeat>3 ? .65 : 1;
     // A volley shares one combo multiplier, even though every shard tests contact.
-    if(shot)a.multiplier??=Math.max(.65,1-.08*p.combo);
-    const damage=Math.round((shot?.damage??m.damage)*scaling*(counter?1.2:1)*
+    if(shot||barrage)a.multiplier??=Math.max(.65,1-.08*p.combo);
+    const damage=Math.round((shot?.damage??powerDamage)*scaling*(counter?1.2:1)*
       (a.multiplier??Math.max(.65,1-.08*p.combo)));
     q.hp=Math.max(0,q.hp-damage);
+    if(barrage)a.barrageLanded=true;
     q.vx=dir*(intermediate?1:key==="light" && a.follow===2 && !a.form ? 15 : m.push);
-    if(fighters[p.id].karate&&key==='ult'){
+    if(fighters[p.id].karate&&key==='ult'&&!intermediate){
       q.vy=21;q.y=Math.max(1,q.y);
     }else if(a.form==='uppercut'){
       q.vy=12;q.y=Math.max(1,q.y);notice(p,'RISING FIST');
@@ -376,8 +386,8 @@ const Duel = (() => {
     if(g.mode==='practice'&&!p.side){
       g.lastHit={form:a.form||a.key,damage:a.totalDamage,follow:a.follow,tick:g.tick};
     }
-    stagger(q,a.guardBroken?44:intermediate?m.volley.interval+4:m.stun);
-    q.reaction=fighters[p.id].karate&&key==='ult'?'uppercut':a.special?.antiAir?'uppercut':
+    stagger(q,a.guardBroken?44:intermediate?(m.volley?.interval??barrage.interval)+4:m.stun);
+    q.reaction=barrage&&intermediate?'body':fighters[p.id].karate&&key==='ult'?'uppercut':a.special?.antiAir?'uppercut':
       a.special?.rush?'roundhouse':a.form;
     g.freeze=intermediate?2:key==='ult'?12:key==='light'?4:7;
     // Only confirmed ultimates get the cinematic hit. A guard break counts,
@@ -536,7 +546,7 @@ const Duel = (() => {
     for(const p of g.p)if(p.attack)p.attack.t++;
     if(g.mode==='practice'){
       a.meter=100;
-      if(!b.stun&&a.comboTime===0)b.hp=b.trail=1000;
+      if(!b.stun&&a.comboTime===0)b.hp=b.trail=b.maxHp;
       return;
     }
     g.remaining--;
@@ -547,6 +557,6 @@ const Duel = (() => {
       event(g,'end',g.p[Math.max(0,g.winner)]);
     }
   }
-  return {fighters,moves,move,create,step,clamp};
+  return {fighters,moves,move,create,step,clamp,maxHealth};
 })();
 if(typeof module!=='undefined')module.exports=Duel;

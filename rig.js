@@ -158,7 +158,20 @@ function fighter(gltf,id,clip){
   function pose(p,t,ko,won,portrait,rival){
     motion?.reset();
     sword?.reset();
-    const a=p.attack,kind=a?.key,special=kind==='skill'||kind==='ult';
+    const original=p.attack;
+    let a=original;
+    if(original?.m.barrage){
+      const {m,t}=original,interval=m.barrage.interval,count=m.barrage.damage.length;
+      const index=Math.max(0,Math.min(count-1,Math.floor((t-m.wind+interval/2-1)/interval)));
+      const peak=m.wind+index*interval+1;
+      const last=index===count-1;
+      const wind=index===0?m.wind:interval/2-1;
+      const recovery=last?m.recovery:interval/2;
+      const local=Math.max(0,Math.min(wind+1+recovery, t-peak+wind+1));
+      a={...original,form:last?'uppercut':index%2?'cross':'jab',key:last?'ult':'light',
+        m:{...m,wind,active:1,recovery,total:wind+1+recovery},t:local,follow:index%2};
+    }
+    const kind=a?.key,special=kind==='skill'||kind==='ult';
     const ultimate=kind==='ult',skill=kind==='skill';
     const form=a?.form,sweep=form==='sweep',flying=form==='flying',lowJab=id===1&&form==='lowJab';
     const parrying=form==='intercept',lunging=form==='lunge'||id===1&&kind==='skill';
@@ -168,7 +181,7 @@ function fighter(gltf,id,clip){
     const neutral=!a&&!ko&&!won&&!p.stun&&!p.roll;
     const free=neutral?(1-guard)*(1-run)*(1-flow.air)*(1-(p.duck||0)):0;
     const landing=neutral?flow.land:0;
-    const state=ko||won?'finish':p.stun?'hurt':a||(p.dash?'dash':air?'air':
+    const state=ko||won?'finish':p.stun?'hurt':original||(p.dash?'dash':air?'air':
       p.guarding?'guard':p.duck?'duck':p.walk?'walk':'ready');
     const hurt=ko||!p.stun?0:sin(PI*.65*p.stun/p.stunMax)*(.14+.86*ease((p.stunMax-p.stun)/3));
     const breath=flow.breath,step=flow.step*free;
@@ -437,7 +450,7 @@ function fighter(gltf,id,clip){
       turnIntoCut(spine,bone('UpperChest')||chest,head,cut[8],spin);
     }
     if(motion){
-      const weight=motion.apply(p,t,ko,won,portrait);
+      const weight=motion.apply(original?.m.barrage?{...p,attack:a}:p,t,ko,won,portrait);
       body.rotation.y=mix(body.rotation.y,1.45,weight);
       // The captured boxing guard has a deep chin tuck. Lift the gaze
       // without adding rotation to the neck during a reaction.

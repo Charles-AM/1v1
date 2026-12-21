@@ -331,7 +331,7 @@ function createView(canvas,layer,images){
         const at=x=>side?W-x:x;
         const role=side?(mode==='local'?'P2':mode==='practice'?'DUMMY':'CPU'):'P1';
         const ready=p.meter>=100;
-        const hp=p.hp<=250?'#e28d74':white;
+        const hp=p.hp<=p.maxHp*.25?'#e28d74':white;
         const rule=(x,y,w,h,color)=>{
           ctx.fillStyle=color;ctx.fillRect(at(x),y,side?-w:w,h);
         };
@@ -347,9 +347,9 @@ function createView(canvas,layer,images){
         }
         rule(75,55,486,18,'#c5b59d91');
         rule(76,56,484,16,'#211e1e');
-        rule(76,56,484*p.trail/1000,16,'#a84838');
-        rule(76,56,484*p.hp/1000,16,hp);
-        rule(76,68,484*p.hp/1000,4,'#73482538');
+        rule(76,56,484*p.trail/p.maxHp,16,'#a84838');
+        rule(76,56,484*p.hp/p.maxHp,16,hp);
+        rule(76,68,484*p.hp/p.maxHp,4,'#73482538');
         for(let k=1;k<4;k++)rule(76+121*k,56,1,16,'#19141059');
         text('GUARD',at(76),91,13,white,align,false);
         rule(136,88,124,6,'#3c4246');

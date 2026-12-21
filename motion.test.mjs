@@ -22,11 +22,11 @@ test('jab reaches full extension on the first damage tick and holds through hit-
   duel.step(g,{press:'light'});
   const {m}=p.attack;
   while(p.attack.t<=m.wind){
-    assert.equal(rival.hp,1000);
+    assert.equal(rival.hp,1500);
     assert(jabSample(clip,p.attack).frame<clip.impact);
     duel.step(g);
   }
-  assert.equal(rival.hp,1000-m.damage);
+  assert.equal(rival.hp,1500-m.damage);
   assert(g.freeze>0);
   while(g.freeze){
     assert.deepEqual(jabSample(clip,p.attack),{frame:clip.impact,weight:1});
@@ -83,7 +83,7 @@ test('a blocked opening or a whiff never starts a finisher',()=>{
       duel.step(g,i<3?{press:'light'}:{},{guard:true});
       assert(!g.p[0].attack||g.p[0].attack.form==='jab');
     }
-    assert.equal(g.p[1].hp,1000);
+    assert.equal(g.p[1].hp,1500);
   }
 });
 test('low jab misses a jump, flying kick moves forward, double tap lunges toward the rival',()=>{
@@ -92,25 +92,25 @@ test('low jab misses a jump, flying kick moves forward, double tap lunges toward
     duel.step(g,{duck:true,press:'heavy'},{press:'jump'});
     assert.equal(g.p[0].attack.form,'lowJab');
     for(let i=0;i<25;i++)duel.step(g);
-    assert.equal(g.p[1].hp,1000);
+    assert.equal(g.p[1].hp,1500);
     const h=spar(200,reverse);
     duel.step(h,{press:'jump'});duel.step(h,{press:'heavy'});
     assert.equal(h.p[0].attack.form,'flying');
     for(let i=0;i<20;i++)duel.step(h);
-    assert(h.p[1].hp<1000);
+    assert(h.p[1].hp<1500);
     const k=spar(235,reverse),dir=reverse?{left:true}:{right:true};
     duel.step(k,dir);duel.step(k);duel.step(k,{...dir,press:'light'});
     assert.equal(k.p[0].attack.form,'lunge');
     for(let i=0;i<20;i++)duel.step(k);
-    assert(k.p[1].hp<1000);
+    assert(k.p[1].hp<1500);
   }
 });
 test('Itto-Kami intercept punishes a timed strike and leaves a whiff vulnerable',()=>{
   for(const timed of [true,false]){
     const g=spar(139);
     for(let i=0;i<35;i++)duel.step(g,i===(timed?5:0)?{guard:true,press:'light'}:{},i===0?{press:'light'}:{});
-    assert.equal(g.p[0].hp===1000,timed);
-    assert.equal(g.p[1].hp<1000,timed);
+    assert.equal(g.p[0].hp===1500,timed);
+    assert.equal(g.p[1].hp<1500,timed);
   }
 });
 
@@ -138,7 +138,7 @@ test('Miro starts close enough to counter the training dummy on its first attack
     if(g.p[0].attack?.form==='riposte'&&g.events.some(e=>e.type==='hit'))countered=true;
   }
   assert(countered);
-  assert.equal(g.p[0].hp,1000);
+  assert.equal(g.p[0].hp,1500);
 });
 
 for(const key of ['skill','ult']){
@@ -147,18 +147,18 @@ for(const key of ['skill','ult']){
       const g=spar(138,reverse),[p,q]=g.p;
       p.meter=100;
       const hits=[];
-      for(let i=0;i<100;i++){
+      for(let i=0;i<145;i++){
         duel.step(g,[0,6,10].includes(i)?{press:i===10?key:'light'}:{});
         if(g.events.some(e=>e.type==='charge'))assert.equal(p.meter,100-duel.moves[1][key].cost);
         if(g.events.some(e=>e.type==='hit')){
           hits.push(p.attack.form||p.attack.key);
           if(hits.length===3){
-            assert.equal(q.vy,key==='ult'?21:0);
+            assert.equal(q.vy,0);
             assert.equal(p.combo,3);
           }
         }
       }
-      assert.deepEqual(hits,['jab','cross',key]);
+      assert.deepEqual(hits,['jab','cross',...Array(key==='ult'?6:1).fill(key)]);
     }
   });
 }
@@ -267,7 +267,7 @@ test('the kick setup respects the back wall and a retreating opponent can escape
       duel.step(g,i?{}:{press:'heavy'},dir===1?{right:true}:{left:true});
       assert((p.x-wall)*dir>=0);
     }
-    assert.equal(q.hp,1000);
+    assert.equal(q.hp,1500);
   }
 });
 
@@ -325,7 +325,7 @@ test('the tucked phase evades a basic strike but low jabs and skills interrupt i
     q.attack={key,m,t:m.wind,form:type,follow:0};
     duel.step(g);
     const dodged=type==='light'||type==='heavy';
-    assert.equal(p.hp===1000,dodged);
+    assert.equal(p.hp===1500,dodged);
     assert.equal(!!p.roll,dodged);
   }
 });
@@ -353,7 +353,7 @@ test('ultimate impact runs once on a confirmed hit and expires independently of 
       }
       assert.equal(count,['hit','break'].includes(result)?44:0,id+' '+result);
       assert.equal(g.ultimateHit,null);
-      if(result==='parry'||result==='miss')assert.equal(q.hp,1000);
+      if(result==='parry'||result==='miss')assert.equal(q.hp,1500);
     }
   }
 });
@@ -370,7 +370,7 @@ test('one back roll into Iron Rush closes the gap and pressures a guard on eithe
     assert.equal(p.attack.used,true);
     assert.equal(p.attack.blocked,guard);
     assert.equal(q.guard,guard?48:100);
-    assert.equal(q.hp,guard?989:873);
+    assert.equal(q.hp,guard?1489:1373);
     assert(p.meter<10);
   }
 });
@@ -392,13 +392,13 @@ test('Shadow Slip passes under a light attack during the approach',()=>{
   const g=duel.create('local',3),[p,q]=g.p;
   g.phase='fight';q.x=p.x+151;
   for(let t=0;t<20;t++)duel.step(g,t?{}:{press:'skill'},t?{}:{press:'light'});
-  assert.equal(p.hp,1000);assert(q.hp<1000);
+  assert.equal(p.hp,1500);assert(q.hp<1500);
 });
 test('Rising Heel catches a jumping rival near the apex',()=>{
   const g=duel.create('local',4),[p,q]=g.p;
   g.phase='fight';q.x=p.x+164;
   for(let t=0;t<16;t++)duel.step(g,t?{}:{press:'skill'},t?{}:{press:'jump'});
-  assert(q.y>126);assert.equal(q.hp,883);assert.equal(q.vy,10);
+  assert(q.y>126);assert.equal(q.hp,1383);assert.equal(q.vy,10);
 });
 test('sword and knife have clean bevels and trail anchors at their tips',()=>{
   for(const short of [false,true]){
@@ -480,7 +480,7 @@ test('buffered sword finishers require a clean first hit',()=>{
       duel.step(g,t<3?{press:t===2?'heavy':'light'}:{},{guard:true});
       assert(!p.attack||!p.attack.follow);
     }
-    assert.equal(q.hp,1000);
+    assert.equal(q.hp,1500);
   }
 });
 
@@ -701,7 +701,7 @@ test('Yuzo needs clean contact to chain and the high crescent misses a crouch',(
       duel.step(g,guard?(t<3?{press:'light'}:{}):t?{}:{press:'heavy'},{guard,duck:!guard});
       assert(!p.attack?.follow);
     }
-    assert.equal(q.hp,1000);
+    assert.equal(q.hp,1500);
   }
 });
 
@@ -887,7 +887,7 @@ test('ice projectiles travel in either direction and hit once per shot at the de
     assert.deepEqual(hits.map(e=>e.damage),volley.damage);
     assert.equal(hits[0].tick,wind+Math.ceil((446-volley.hand-24)/volley.speed));
     assert(distances.length>9);
-    assert.equal(q.hp,1000-damage);
+    assert.equal(q.hp,1500-damage);
     assert.equal(p.x,x);
     if(cost)assert(p.meter<100-cost+10);
     assert.equal(g.shots.length+g.fragments.length,0);
@@ -898,14 +898,14 @@ test('a high dart passes a crouch, the lance catches it, and a timed jump clears
     ['light',()=>({duck:true}),0],['heavy',()=>({duck:true}),132],
     ['heavy',(g,p,q,i)=>i===19?{press:'jump'}:{},0]]){
     const {run,q}=castIce(key,0,446,defense);run();
-    assert.equal(q.hp,1000-damage);
+    assert.equal(q.hp,1500-damage);
   }
 });
 test('a retreat extends flight time and a shot expires at its actual range',()=>{
   for(const gap of [300,500]){
     const {run,q,events,g}=castIce('light',0,gap,()=>({right:true}));run();
     assert.equal(g.shots.length,0);
-    if(gap===500)assert.equal(q.hp,1000);
+    if(gap===500)assert.equal(q.hp,1500);
     else assert(events.find(e=>e.type==='hit').tick>18);
   }
 });
@@ -916,7 +916,7 @@ test('a perfect parry clears a volley and a regular guard absorbs each projectil
     assert.equal(events.filter(e=>e.type==='hit').length,0);
     assert.equal(events.filter(e=>e.type==='block').length,timed?0:3);
     assert.equal(events.filter(e=>e.type==='parry').length,timed?1:0);
-    assert.equal(q.hp,timed?1000:993);
+    assert.equal(q.hp,timed?1500:1493);
   }
 });
 test('a launched shard survives interruption while future launches stop',()=>{
@@ -925,7 +925,7 @@ test('a launched shard survives interruption while future launches stop',()=>{
   assert.equal(g.shots.length,1);
   p.attack=null;p.stun=p.stunMax=20;p.face=-1;
   for(let i=17;i<80;i++)tick(i);
-  assert.equal(q.hp,972);
+  assert.equal(q.hp,1472);
   assert.equal(events.filter(e=>e.type==='hit').length,1);
   assert.equal(g.shots.length,0);
 });
@@ -1056,7 +1056,7 @@ test('both down attack inputs select a crouching jab without kick spacing',()=>{
     assert.equal(p.attack.kickGap,undefined);
     for(let i=0;i<20&&!p.attack.used;i++)duel.step(g);
     assert(p.attack.used);
-    assert.equal(g.p[1].hp,1000-duel.fighters[1].karate.lowJab.damage);
+    assert.equal(g.p[1].hp,1500-duel.fighters[1].karate.lowJab.damage);
   }
 });
 
@@ -1076,8 +1076,47 @@ test('Miro normal jump completes one extended flip without an early kick being f
 test('Mountain Breaker lifts the opponent higher on clean hit but does not launch on block',()=>{
   for(const blocked of [false,true]){
     const g=spar(154),[p,q]=g.p;p.meter=100;
-    for(let i=0;i<55&&!p.attack?.used;i++)duel.step(g,i===0?{press:'ult'}:{},{guard:blocked});
-    assert(p.attack?.used);
+    for(let i=0;i<100&&!g.ultimateHit;i++)duel.step(g,i===0?{press:'ult'}:{},{guard:blocked});
+    if(!blocked)assert(g.ultimateHit);
     assert.equal(q.vy,blocked?0:21);
+  }
+});
+
+test('Mountain Breaker delivers six separate strikes and only launches on the finisher',()=>{
+  for(const reverse of [true,false]){
+    const g=spar(150,reverse),[p,q]=g.p;p.meter=100;
+    const hits=[];
+    for(let i=0;i<130;i++){
+      duel.step(g,i===0?{press:'ult'}:{});
+      for(const e of g.events)if(e.type==='hit'){
+        hits.push(e);assert.equal(q.vy,e.finisher?21:0);
+        assert.equal(e.barrage,true);
+      }
+    }
+    assert.deepEqual(hits.map(e=>e.damage),duel.moves[1].ult.barrage.damage);
+    assert.equal(q.hp,q.maxHp-duel.moves[1].ult.damage);
+    assert.equal(hits.filter(e=>e.finisher).length,1);
+  }
+});
+
+test('a missed or blocked barrage opener cannot generate automatic follow-up damage',()=>{
+  for(const blocked of [false,true]){
+    const g=spar(blocked?150:780),[p,q]=g.p;p.meter=100;
+    let hits=0,blocks=0;
+    for(let i=0;i<120;i++){
+      duel.step(g,i===0?{press:'ult'}:{},{guard:blocked});
+      hits+=g.events.filter(e=>e.type==='hit').length;
+      blocks+=g.events.filter(e=>e.type==='block').length;
+    }
+    assert.equal(hits,0);assert.equal(blocks,blocked?1:0);
+  }
+});
+
+test('all fighters start with 1500 health and practice restores the new maximum',()=>{
+  for(const id of duel.fighters.keys()){
+    const g=duel.create('practice',id);
+    for(const p of g.p)assert.equal(p.hp,p.maxHp);
+    assert.equal(g.p[0].maxHp,1500);
+    g.p[1].hp=10;duel.step(g);assert.equal(g.p[1].hp,1500);
   }
 });

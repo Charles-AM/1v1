@@ -17,11 +17,11 @@ for(const id of [0,1]){
       const m=moves[id][key];
       step(g,{press:key});
       run(g,m.wind-1+g.freeze);
-      assert.equal(g.p[1].hp,1000);
+      assert.equal(g.p[1].hp,1500);
       step(g);
-      assert.equal(g.p[1].hp,1000-m.damage);
+      assert.equal(g.p[1].hp,1500-m.damage);
       run(g,80);
-      assert.equal(g.p[1].hp,1000-m.damage);
+      assert.equal(g.p[1].hp,1500-m.damage);
     });
   }
 }
@@ -29,12 +29,12 @@ test('whiff and focus requirement',()=>{
   const g=fight(0,560);
   step(g,{press:'ult'});assert(!g.p[0].attack);
   step(g,{press:'skill'});run(g,80);
-  assert.equal(g.p[1].hp,1000);assert(g.p[0].meter<30);
+  assert.equal(g.p[1].hp,1500);assert(g.p[0].meter<30);
 });
 test('late guard parries, early guard blocks, depleted guard breaks',()=>{
   const g=fight();
   step(g,{press:'heavy'});run(g,18);run(g,3,{},{guard:true});
-  assert(g.p[0].stun>0);assert.equal(g.p[1].hp,1000);assert.equal(g.p[1].guard,100);
+  assert(g.p[0].stun>0);assert.equal(g.p[1].hp,1500);assert.equal(g.p[1].guard,100);
   for(const initial of [100,30]){
     const h=fight();h.p[1].guard=initial;
     step(h,{press:'heavy'},{guard:true});run(h,21,{},{guard:true});
@@ -52,7 +52,7 @@ test('jump crosses above an attack and the fighters turn',()=>{
   const g=fight(1,125);
   step(g,{press:'jump',right:true});run(g,9,{right:true});
   step(g,{right:true},{press:'light'});run(g,50,{right:true});
-  assert.equal(g.p[0].hp,1000);assert.equal(g.p[0].y,0);
+  assert.equal(g.p[0].hp,1500);assert.equal(g.p[0].y,0);
   assert.equal(g.p[0].face,-1);assert.equal(g.p[1].face,1);
 });
 test('dash cannot tunnel through a grounded fighter or arena edge',()=>{
@@ -79,8 +79,8 @@ test('timeout awards rounds, first to two ends the game',()=>{
 });
 test('training resets the dummy and refills focus',()=>{
   const g=create('practice',1);g.p[1].x=g.p[0].x+166;
-  step(g,{press:'ult'});run(g,55);assert(g.p[1].hp<1000);
-  run(g,150);assert.equal(g.p[1].hp,1000);assert.equal(g.p[0].meter,100);
+  step(g,{press:'ult'});run(g,55);assert(g.p[1].hp<1500);
+  run(g,150);assert.equal(g.p[1].hp,1500);assert.equal(g.p[0].meter,100);
   assert.equal(g.remaining,4500);
 });
 test('both CPU fighters can finish a match on each level',()=>{
@@ -108,19 +108,19 @@ test('all five fighters support all pairings, round resets and move windows',()=
         const g=create('local',hero,1,Math.random,opponent);
         g.phase='fight';g.p[0].meter=100;g.p[1].x=g.p[0].x+139;
         step(g,{press:key});run(g,m.wind-1+g.freeze);
-        assert.equal(g.p[1].hp,1000);
+        assert.equal(g.p[1].hp,1500);
         if(m.volley){
           const flight=Math.max(1,Math.ceil((139-24-m.volley.hand)/m.volley.speed));
           run(g,flight-1);
-          assert.equal(g.p[1].hp,1000);
+          assert.equal(g.p[1].hp,1500);
           step(g);
-          assert.equal(g.p[1].hp,1000-m.volley.damage[0]);
+          assert.equal(g.p[1].hp,1500-m.volley.damage[0]);
         }else{
           step(g);
-          assert.equal(g.p[1].hp,1000-m.damage);
+          assert.equal(g.p[1].hp,1500-(m.barrage?.damage[0]??m.damage));
         }
-        run(g,90);
-        assert.equal(g.p[1].hp,1000-m.damage);
+        run(g,100);
+        assert.equal(g.p[1].hp,1500-m.damage);
       }
     }
   }finally{
@@ -138,12 +138,12 @@ test('Jizo controls distance, Yuzo launches and Hikuto closes a gap',()=>{
       step(g,{press:'skill'});run(g,21);
       const [p,q]=g.p;
       if(id===2){
-        assert.equal(q.hp,1000);
+        assert.equal(q.hp,1500);
         assert(g.shots.length>0);
         run(g,24);
-        assert.equal(q.hp,1000-moves[2].skill.damage);
+        assert.equal(q.hp,1500-moves[2].skill.damage);
       }
-      assert(q.hp<1000);
+      assert(q.hp<1500);
       if(id===3)assert(p.x>570);
       if(id===4)assert(q.vy>0);
     }
@@ -225,7 +225,7 @@ test('holding duck evades light attacks, plants the feet and releases into a jum
   step(g,{press:'light'},{duck:true,left:true});
   run(g,p.attack.m.total,{}, {duck:true,left:true});
   assert.equal(q.duck,1);
-  assert.equal(q.hp,1000);
+  assert.equal(q.hp,1500);
   assert.equal(q.x,x);
   run(g,4);
   assert.equal(q.duck,0);
@@ -243,7 +243,7 @@ test('ducking does not avoid a heavy, skill or ultimate, or protect a counteratt
     g.p[0].meter=100;
     step(g,{press:key},{duck:true});
     run(g,60,{}, {duck:true});
-    assert(g.p[1].hp<1000,key);
+    assert(g.p[1].hp<1500,key);
   }
   const g=fight();
   run(g,4,{duck:true});

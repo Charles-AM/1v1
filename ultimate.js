@@ -51,14 +51,14 @@ function ultimateArt(ctx,fx,tools){
       if(flash){
         const r=21+age*4;
         const g=ctx.createRadialGradient(x,y,0,x,y,r);
-        g.addColorStop(0,'rgba(255,248,225,'+(.66*flash)+')');
-        g.addColorStop(.35,'rgba(222,188,137,'+(.22*flash)+')');
-        g.addColorStop(1,'rgba(222,188,137,0)');
+        g.addColorStop(0,'rgba(232,246,255,'+(.66*flash)+')');
+        g.addColorStop(.35,'rgba(111,174,224,'+(.22*flash)+')');
+        g.addColorStop(1,'rgba(111,174,224,0)');
         ctx.fillStyle=g;ctx.fillRect(x-r,y-r,r*2,r*2);
       }
       if(life&&!reduced){
         ctx.globalAlpha=life*.55;
-        ctx.strokeStyle='#e1c7a0';ctx.lineWidth=1.6;ctx.lineCap='round';
+        ctx.strokeStyle='#a8d8f7';ctx.lineWidth=1.6;ctx.lineCap='round';
         for(let i=0;i<9;i++){
           const angle=-PI*.5+(i-4)*.26;
           const d=12+age*(3.5+i%3);
