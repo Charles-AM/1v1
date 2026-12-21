@@ -6,7 +6,8 @@ import {makeWeapon} from './weapons.mjs';
 import {outfit} from './costume.mjs';
 import {lotusPose,lotusStance} from './yuzo.mjs';
 import {expression} from './expression.mjs';
-import {fitStrike} from './contact.mjs';
+import {footwork,transitions} from './flow.mjs';
+import {fitStrike,plantFoot} from './contact.mjs';
 import {miroMotion,swordMotion} from './motion.mjs';
 
 const {sin,cos,PI,min,max}=Math;
@@ -92,6 +93,10 @@ function fighter(gltf,id,clip){
   const tmp=new T.Vector3(), tip=new T.Vector3();
   const rest=new Map();
   for(const b of Object.values(bones))rest.set(b,b.quaternion.clone());
+  const gait=footwork(id);
+  const poseBone=/^J_Bip_.*_(Hips|Spine|Chest|UpperChest|Neck|Head|Shoulder|UpperArm|LowerArm|Hand|UpperLeg|LowerLeg|Foot)$/;
+  const blendPose=transitions([body,...Object.values(bones).filter(b=>poseBone.test(b.name))]);
+  const unit=height/heightPx;
   const motion=id===1&&clip?miroMotion(clip,bones,rest):null;
   const sword=id===0&&clip?.cuts?swordMotion(clip,bones,rest):null;
   function rotate(b,x=0,y=0,z=0){
@@ -104,7 +109,8 @@ function fighter(gltf,id,clip){
       [bone('ToeBase',front?'L':'R')||foot,.028]);
   }
   const pivot=new T.Vector3();
-  function rollPose(r){
+  function rollPose(p,t){
+    const r=p.roll;
     const tuck=ease(r.t/7)*ease((r.total-r.t)/9);
     const u=r.phase%1;
     const press=Math.pow(max(0,cos((u-.56)*PI*3)),2);
@@ -129,6 +135,7 @@ function fighter(gltf,id,clip){
       elbow.rotation.set(0,-s*mix(front?1.43:1.96,1.75-press*.67,tuck),0);
       hand.rotation.set(0,0,press*tuck*s*.51);
     }
+    blendPose(p,t,'roll');
     body.updateMatrixWorld(true);
     pivot.setFromMatrixPosition(hips.matrixWorld).lerp(tmp.setFromMatrixPosition(chest.matrixWorld),.32);
     let floor=Infinity;
@@ -154,15 +161,25 @@ function fighter(gltf,id,clip){
     const form=a?.form,sweep=form==='sweep',flying=form==='flying';
     const parrying=form==='intercept',lunging=form==='lunge'||id===1&&kind==='skill';
     const rising=form==='uppercut'||id===1&&kind==='ult';
-    const guard=p.guarding?1:0,run=p.dash?1:0,air=p.y>0;
+    const flow=gait(p,t);
+    const guard=a?0:flow.guard,run=a?0:flow.dash,air=p.y>0;
+    const neutral=!a&&!ko&&!won&&!p.stun&&!p.roll;
+    const free=neutral?(1-guard)*(1-run)*(1-flow.air)*(1-(p.duck||0)):0;
+    const landing=neutral?flow.land:0;
+    const state=ko||won?'finish':p.stun?'hurt':a||(p.dash?'dash':air?'air':
+      p.guarding?'guard':p.duck?'duck':p.walk?'walk':'ready');
     const hurt=ko||!p.stun?0:sin(PI*.65*p.stun/p.stunMax)*(.14+.86*ease((p.stunMax-p.stun)/3));
-    const breath=sin(t*.056+id),step=p.walk?sin(p.stride):0;
-    const wind=a?ease(a.t/(a.m.wind*.62)):0;
-    const snap=ultimate?.76:skill?.69:.6;
+    const breath=flow.breath,step=flow.step*free;
+    const sway=flow.sway*free;
+    // Give the knife and spell gestures room to unwind through the
+    // shoulder before the hand reaches full extension.
+    const snap=id===3?(kind==='light'?.30:ultimate?.54:skill?.41:.48):
+      id===2?(special?.54:.44):ultimate?.76:skill?.69:.6;
+    const wind=a?ease(a.t/(a.m.wind*(id===3||id===2?snap:.62))):0;
     const release=a?ease((a.t-a.m.wind*snap)/(a.m.wind*(1-snap))):0;
     const recover=a?ease((a.t-a.m.wind-a.m.active)/(a.m.recovery*.88)):0;
     const close=rival?ease((225-rival.distance)/75):0;
-    const guardAngle=guard?1.33:.07+.02*close;
+    const guardAngle=mix(.07+.02*close,1.33,guard);
     const cut=id===0&&a?swordSample(a,guardAngle):null;
     const spin=cut&&kind==='heavy'?spinSample(a):null;
     const strike=cut?cut[1]:release*(1-recover),load=cut?cut[0]:wind*(1-release);
@@ -183,14 +200,16 @@ function fighter(gltf,id,clip){
     const chamber=kick?wind*(1-ease((recover-.36)/.64)):0;
     const extension=kick?release*(1-ease(recover/.55)):0;
     const jab=kind==='light'&&a.follow%2===0&&id!==0&&id!==3&&!lunging&&form!=='riposte';
-    const low=id===3?.18:0,duck=ease(p.duck||0);
+    const low=id===3?.18:0,duck=neutral?flow.duck:ease(p.duck||0);
+    const dashDir=(p.dashDir||p.face)*p.face;
+    const burst=run*sin(PI*(1-(p.dash||0)/12));
     const twist=kick?.18:jab?-.28:.64;
     body.rotation.set(0,portrait?.39:1.02-(spin?.hips??lotus?.body.turn??0),0,'ZXY');
     body.position.set(0,0,0);
     if(weapon)weapon.scale.setScalar(1);
     if(p.roll&&!ko&&!won){
       motion?.apply(p,t,false,false,true);
-      rollPose(p.roll);return;
+      rollPose(p,t);return;
     }
     const enter=a?.previousCut?ease(a.t/5):1;
     const gather=ultimate?load*(id===3?1:id===2?.25:.6):skill?load*(id===3?1:.55):0;
@@ -200,12 +219,12 @@ function fighter(gltf,id,clip){
     const recoil=p.reaction==='uppercut'?.53:p.reaction==='roundhouse'?.42:.23;
     const hipTurn=cut?cut[7]:(strike-load*.6)*twist*.43+(sweep?.39*strike:0);
     rotate(hips,0,hipTurn);
-    rotate(spine,.08+low+duck*.53+run*.65+guard*.14+.012*breath-hurt*(recoil+.11)+strike*(kick?-.36:.23)+load*.11+
+    rotate(spine,.08+low+duck*.53+run*(dashDir>0?.39:-.14)+guard*.14+.012*breath-hurt*(recoil+.11)+strike*(kick?-.36:.23)+load*.11+
       slip*.50+sink*.32+stumble*.64+(lunging?.34*strike:rising?-.44*strike:0),
       -.22+twist*(strike*.58-load*.47),ko?.38:0);
     rotate(chest,ultimate?(id===3?.31*strike:-.16*load):0,
       -.10+step*.12+(ultimate&&id!==2?.4*(strike-load)*enter:0));
-    rotate(head,.026-breath*.014+.15*guard-hurt*recoil-duck*.41-sink*.3,portrait?-.15:.48-twist*(strike*.75-load*.6));
+    rotate(head,.026-breath*.014+.15*guard-run*(dashDir>0?.21:-.08)-hurt*recoil-duck*.41-sink*.3,portrait?-.15:.48-twist*(strike*.75-load*.6));
     if(lotus){
       const {hip,lean,shoulders,look}=lotus.body;
       rotate(hips,0,hip);
@@ -214,7 +233,7 @@ function fighter(gltf,id,clip){
       rotate(head,.026-lean*.62,.48+look);
     }
     for(const strand of hair){
-      rotate(strand,.027*breath+.085*(run+hurt)-.048*strike,.018*step);
+      rotate(strand,.027*breath+.085*(run+hurt)-.048*strike+.08*landing+.08*flow.lean*free,.046*step+.22*flow.trail*free);
     }
     let ground=Infinity;
     for(const {s,front,arm,elbow,hand,thigh,shin,foot} of arms){
@@ -231,6 +250,7 @@ function fighter(gltf,id,clip){
       if(id===4){pitch=front?1.03:.38;bend=front?.92:1.88;yaw=front?.13:.81;spread=front?.23:.31;}
       pitch+=.02*breath-.16*s*step;
       pitch=mix(pitch,.82,guard);bend=mix(bend,1.85,guard);spread=mix(spread,.14,guard);
+      const gesture=special&&(id===2||id===3);
       if(cut){
         if(front){
           // Draw the free hand back as the sword shoulder comes forward.
@@ -242,15 +262,20 @@ function fighter(gltf,id,clip){
           yaw-=.67*strike;
           spread-=.32*strike;
         }
-      }else if(attacking){
-        pitch=mix(pitch,-.62,load);
+      }else if(attacking&&!gesture){
+        pitch=mix(pitch,id===3?-.14:id===2?.12:-.62,load);
         bend=mix(bend,1.85,load);
         pitch=mix(pitch,1.73+(special?.17:0),strike);
         bend=mix(bend,.12,strike);
         yaw=mix(yaw,weapon?-.14:jab?.78:.58,strike);
         spread=mix(spread,.05,strike);
-      }else if(kick||special&&id===2){
+      }else if(kick){
         pitch=mix(pitch,front?.97:-.98,strike);bend=mix(bend,.54,strike);
+      }
+      if(gesture&&!front){
+        // Preserve the contact orientation of the casting hand and knife.
+        yaw=mix(yaw,weapon?-.14:.58,strike);
+        spread=mix(spread,.05,strike);
       }
       if(skill&&id===2){
         pitch=mix(pitch,front?.38:2.47,load);
@@ -258,7 +283,7 @@ function fighter(gltf,id,clip){
         bend=mix(bend,front?1.26:.22,strike);
       }
       if(skill&&id===3){
-        pitch=mix(pitch,front?.62:-1.21,load);
+        pitch=mix(pitch,front?.62:-.81,load);
         pitch=mix(pitch,front?-.82:1.71,strike);
         bend=mix(bend,.27,strike);
       }
@@ -268,7 +293,7 @@ function fighter(gltf,id,clip){
         spread=mix(spread,.17,load+strike);
       }
       if(ultimate&&id===3){
-        pitch=mix(pitch,front?1.17:-1.02,load);
+        pitch=mix(pitch,front?1.08:-.78,load);
         pitch=mix(pitch,front?-.91:1.66,strike);bend=mix(bend,.16,strike);
       }
       if(hurt){
@@ -277,8 +302,12 @@ function fighter(gltf,id,clip){
         bend=mix(bend,front?1.9:.95,give);
         spread=mix(spread,front?.33:.53,give);
       }
-      if(run||ko||won){
-        pitch=ko?.12:won&&front?2.63:-.78;
+      if(run){
+        pitch=mix(pitch,front?.64:-.42,run);
+        bend=mix(bend,front?1.78:1.04,run);spread=mix(spread,.31,run);
+      }
+      if(ko||won){
+        pitch=ko?.12:front?2.63:-.78;
         bend=won?.37:.51;spread=.38;
       }
       if(parrying){
@@ -295,15 +324,25 @@ function fighter(gltf,id,clip){
       arm.rotation.set(-pitch,yaw,-s*(PI/2-spread),'YXZ');
       elbow.rotation.set(0,-s*bend,0);
       hand.rotation.set(0,0,id===4?s*(.21+(lotus&&!kick&&(front||lotus.twin)?.56*lotus.drive:0)):0);
-      let lift=(jizo?.09:.26)*s+step*s*(jizo?.16:.42);
-      let knee=(jizo?.08:.35)+.1*guard+low+max(0,-cos(p.stride)*s)*Math.abs(p.walk)*.45;
+      let lift=(jizo?.09:.26)*s;
+      let knee=(jizo?.08:.35)+.1*guard+low;
       if(!a&&!air&&!ko&&!won&&!hurt&&!run){
         const settle=[.035,0,.012,.115,.087][id]*(1-duck);
         knee+=settle*(1.6+.26*breath);
         lift+=settle*(1+.14*breath);
       }
-      if(air){lift+=front?.62:.23;knee+=front?.72:1.04;}
-      if(run){lift+=s*.34;knee+=front?.41:.12;}
+      if(air){
+        // The lead knee rises first. Reach for the floor on descent.
+        const tuck=a?1:flow.air*ease((p.vy+16)/14);
+        lift+=(front?.62:.23)*tuck;knee+=(front?.72:1.04)*tuck;
+      }
+      if(run){
+        // Gather the trailing leg as the leading foot reaches out.
+        const lead=s===dashDir;
+        lift+=s*.21*run+(lead?.22:-.13)*burst;
+        knee+=(lead?.22:.39)*run+(lead?.27:.66)*burst;
+      }
+      knee+=landing*.59;
       lift+=knee*.55+(jizo?.03:.15)*s*strike;
       knee=mix(knee,2.1,duck);
       lift=mix(lift,1.14+s*.48,duck);
@@ -374,7 +413,7 @@ function fighter(gltf,id,clip){
       if(pose)({lift,knee,legYaw,splay:spreadLeg}=pose);
       rotate(thigh,-lift,legYaw,spreadLeg);
       rotate(shin,knee);
-      rotate(foot,lift-knee+(air?.36:0)+(pose?pose.ankle:front?0:-(sweep?.15:.64)*extension));
+      rotate(foot,lift-knee+(air?.36*(a?1:flow.air):0)+(pose?pose.ankle:front?0:-(sweep?.15:.64)*extension));
     }
     if(cut&&!portrait&&!ko&&!won&&!p.stun){
       sword?.apply(a);
@@ -386,6 +425,26 @@ function fighter(gltf,id,clip){
       // The captured boxing guard has a deep chin tuck. Lift the gaze
       // without adding rotation to the neck during a reaction.
       head.rotateX(-.32*weight*(1-.57*strike));
+    }
+    if(neutral){
+      // Offset the ribs and the hands from the pelvis, with the head
+      // counter-rotating to keep the eyes on the opposing fighter.
+      const lean=.115*flow.lean*free+.17*landing;
+      hips.rotateY(-.59*sway);
+      spine.rotateX(lean+.28*sway);
+      chest.rotateY(sway+.035*step);
+      chest.rotateX(-.032*breath*free);
+      head.rotateX(-.75*lean-.21*sway);
+      head.rotateY(-.41*sway-.035*step);
+      const pulse=[.042,.082,.028,.073,.096][id]*flow.pulse*(1-flow.walk)*free;
+      for(const {arm,elbow,s,thigh,shin,foot} of arms){
+        // Share the bend between hip and ankle so the sole stays level.
+        thigh.rotateX(-.5*pulse);
+        shin.rotateX(pulse);
+        foot.rotateX(-.5*pulse);
+        arm.rotateY(s*(.44*sway-.08*landing));
+        elbow.rotateY(s*(.34*flow.trail*free-.04*step));
+      }
     }
     if(id===3&&!portrait&&!ko&&!won)head.rotateX(-.12*(1-hurt));
     // Body blows fold the ribs over the hips. A high strike turns the
@@ -405,6 +464,19 @@ function fighter(gltf,id,clip){
       arms[1].thigh.rotateX(-.27*load);
       arms[1].shin.rotateX(.68*load);
     }
+    // Apply transitions before grounding, grip alignment and strike IK.
+    // Those constraints therefore still win on the exact impact frame.
+    if(flow.walk*free>0&&!portrait){
+      const weight=flow.walk*free;
+      const width=[41,45,35,43,42][id];
+      const drop=[17,21,12,21,18][id]+2.8*flow.bob;
+      for(const limb of arms){
+        const arc=limb.front?flow.front:flow.back;
+        const x=(limb.s*width+arc.x)*unit;
+        plantFoot(limb,x,footY+(drop+arc.y)*unit,-limb.s*unit*14,arc.pitch,weight);
+      }
+    }
+    if(!portrait)blendPose(p,t,state);
     for(const {foot} of arms){
       foot.updateWorldMatrix(true,false);
       ground=min(ground,tmp.setFromMatrixPosition(foot.matrixWorld).y);

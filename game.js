@@ -288,7 +288,7 @@
         if(ui.game.phase==='over')change('over');
         dirty=true;
       }else if(ui.screen==='menu'&&!reduced){
-        ui.time++;if(ui.time%3===0)dirty=true;
+        ui.time++;if(ui.time%(ui.rig?2:3)===0)dirty=true;
       }
     }
     if(dirty){sync(draw(ui));force=false;}

@@ -38,6 +38,8 @@ Run `node --test combat.test.js` from the repository root with Node 20 or newer.
 | combat.js | Fixed 60 Hz simulation, buffered inputs, CPU strategy, guard, contact windows and match state |
 | mesh.js | Software 3D renderer with perspective projection, depth buffer and flat shading |
 | fighters.js | Joint positions, two-segment limb poses, clothing, hair and weapon geometry |
+| flow.mjs | Five-fighter stance transitions, walking rhythm and landing recovery |
+| contact.mjs | Foot placement and strike contact for the 3D rig |
 | view.js | Camera, arena, effects, HUD, move guide and menus |
 | music.js | Offline Web Audio score for selection, three arenas and match results. The note toggles music, the speaker toggles all audio. |
 | game.js | Input, frame clock, synthesized sounds, pause and touch controls |

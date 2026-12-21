@@ -52,3 +52,28 @@ export function fitStrike(top,mid,end,stop,leg,weight){
   mid.getWorldQuaternion(parent);
   end.quaternion.copy(parent.invert()).multiply(endRotation).normalize();
 }
+
+// Two-link walking IK. Use an explicit forward knee pole so a nearly
+// straight support leg cannot flip as the other foot swings through.
+export function plantFoot(limb,x,y,z,pitch,weight){
+  const {thigh,shin,foot}=limb;
+  thigh.getWorldPosition(root);
+  shin.getWorldPosition(joint);
+  foot.getWorldPosition(tip);
+  foot.getWorldQuaternion(endRotation);
+  const a=root.distanceTo(joint),b=joint.distanceTo(tip);
+  target.set(x,y,z).lerp(tip,1-weight);
+  axis.subVectors(target,root);
+  const d=Math.min(a+b-.0005,Math.max(Math.abs(a-b)+.0005,axis.length()));
+  axis.normalize();
+  target.copy(root).addScaledVector(axis,d);
+  pole.set(1,0,limb.front?-.22:.34);
+  pole.addScaledVector(axis,-pole.dot(axis)).normalize();
+  const along=(a*a-b*b+d*d)/(2*d);
+  hinge.copy(root).addScaledVector(axis,along).addScaledVector(pole,Math.sqrt(Math.max(0,a*a-along*along)));
+  aim(thigh,shin,hinge);
+  aim(shin,foot,target);
+  shin.getWorldQuaternion(parent);
+  foot.quaternion.copy(parent.invert()).multiply(endRotation);
+  foot.rotateX(pitch*weight);
+}

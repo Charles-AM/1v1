@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Bone,Quaternion,Vector3} from 'three';
-import {fitStrike} from './contact.mjs';
+import {fitStrike,plantFoot} from './contact.mjs';
+import {footwork,transitions,stepArc} from './flow.mjs';
 import {swordSample,spinSample,spinEdge} from './sword.mjs';
 import {turnIntoCut,seatJian} from './jian.mjs';
 import {makeWeapon} from './weapons.mjs';
@@ -781,4 +782,81 @@ test('Yuzo makes room for a soft, nearly straight knee before kick contact',asyn
       assert.equal(lotusStance({...a,blocked:guard},distance,!guard),stance);
     }
   }
+});
+
+test('the support foot stays level and fixed in stage space over each half-stride',()=>{
+  for(const length of [45,55,59])for(let i=-100;i<100;i++){
+    const t=i/100,front=stepArc(t,length,14),rear=stepArc(t+.5,length,14);
+    assert(Math.min(front.y,rear.y)<1e-8);
+    const start=stepArc(.5,length,14).x;
+    const planted=stepArc(.5+Math.abs(t)*.5,length,14);
+    assert(Math.abs(start-(planted.x+Math.abs(t)*length))<1e-8);
+    const next=stepArc(t+.01,length,14);
+    assert(Math.abs(next.x-front.x)<2.5);
+    assert(Math.abs(next.y-front.y)<1);
+  }
+});
+
+test('foot placement preserves bone lengths, ankle orientation and the knee bend direction',()=>{
+  const thigh=new Bone(),shin=new Bone(),foot=new Bone();
+  new Bone().add(thigh);thigh.add(shin);shin.add(foot);
+  shin.position.y=-.42;foot.position.y=-.4;
+  thigh.position.y=.8;
+  const point=b=>b.getWorldPosition(new Vector3());
+  for(const x of [-.26,0,.26]){
+    plantFoot({thigh,shin,foot,front:true},x,.1,-.05,0,1);
+    assert(point(foot).distanceTo(new Vector3(x,.1,-.05))<1e-6);
+    assert(point(shin).x>x*.5);
+    assert(Math.abs(point(thigh).distanceTo(point(shin))-.42)<1e-6);
+    assert(Math.abs(point(shin).distanceTo(point(foot))-.4)<1e-6);
+    assert(foot.getWorldQuaternion(new Quaternion()).angleTo(new Quaternion())<1e-6);
+  }
+});
+
+test('stride uses actual travel in both directions and resets for a new round',()=>{
+  for(let id=0;id<5;id++)for(const face of [-1,1]){
+    const run=footwork(id),p={x:400,y:0,walk:1,face};
+    const origin=run(p,0).phase;
+    for(let i=1;i<=12;i++){p.x+=face*5;run(p,i);}
+    const held=run(p,12);
+    assert.equal(held.walk,1);
+    assert.equal(run(p,13).phase,held.phase);
+    assert.equal(run(p,13),run(p,13));
+    p.walk=-1;
+    for(let i=14;i<=25;i++){p.x-=face*5;run(p,i);}
+    assert(Math.abs(run(p,25).phase-origin)<1e-8);
+    assert.equal(run({...p},0).walk,0);
+  }
+});
+
+test('guard, landing and dash transitions settle without moving during hit-stop',()=>{
+  const run=footwork(4),p={x:0,y:0,face:1};
+  run(p,0);p.guarding=true;
+  assert(run(p,1).guard>0&&run(p,1).guard<1);
+  assert.equal(run(p,4).guard,1);
+  p.guarding=false;p.dash=8;
+  assert(run(p,5).dash>0&&run(p,5).dash<1);
+  p.dash=0;p.y=60;
+  run(p,12);p.y=0;
+  assert.equal(run(p,13).land,0);assert.equal(run(p,16).land,1);
+  assert.equal(run(p,16),run(p,16));
+  assert.equal(run(p,24).land,0);
+});
+
+test('a new action blends from the interrupted pose and reaches contact without delay',()=>{
+  const joint=new Bone(),blend=transitions([joint]),p={face:1};
+  const sample=(tick,state,yaw)=>{
+    joint.rotation.set(0,yaw,0);
+    blend(p,tick,state);
+    return joint.quaternion.angleTo(new Quaternion());
+  };
+  sample(0,'ready',0);
+  const guard=sample(1,'guard',1);
+  assert(guard>0&&guard<.3);
+  assert.equal(sample(1,'guard',1),guard);
+  const attack={m:{wind:6},t:1};
+  assert(sample(2,attack,1.2)>guard);
+  attack.t=7;
+  assert(Math.abs(sample(8,attack,1.2)-1.2)<1e-6);
+  assert.equal(sample(0,'ready',0),0);
 });
