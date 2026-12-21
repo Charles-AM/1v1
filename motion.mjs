@@ -107,7 +107,9 @@ export function swordMotion(clip,bones,rest){
   }
   function layer(a,amount){
     const contact=a.cutImpact??a.m.wind+1;
-    const enter=smooth(a.t/(contact*(a.key==='heavy'?.95:.64)));
+    // Delay the captured rising cut until the wrist has cleared the low guard.
+    const u=a.t/contact;
+    const enter=a.key==='light'&&a.follow===1?smooth((u-.38)/.62):smooth(u/(a.key==='heavy'?.95:.64));
     if(a.previousCut&&enter<1)layer(a.previousCut,amount*(1-enter));
     // The opening and finishing thrusts use straight-line extension.
     // Never reintroduce the overhead strike from an older motion file.

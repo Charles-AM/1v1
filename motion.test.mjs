@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {Bone,Quaternion,Vector3} from 'three';
 import {fitStrike} from './contact.mjs';
 import {swordSample} from './sword.mjs';
+import {turnIntoCut,seatJian} from './jian.mjs';
 import {makeWeapon} from './weapons.mjs';
 import {miroMotion,jabSample,strikeSample,swordMotion} from './motion.mjs';
 import duel from './combat.js';
@@ -540,5 +541,51 @@ test('straight thrusts extend level and slashes sweep across at torso height',()
     assert(frames[ready][6]<.7);
     if(key==='light'&&follow!==1)assert(Math.abs(frames[hit][4])<.05);
     else assert(frames[hit+4][4]>frames[hit-4][4]);
+  }
+});
+
+test('the hips lead the slash and the chest turns through contact while the gaze stays forward',()=>{
+  const hips=new Bone(),spine=new Bone(),chest=new Bone(),head=new Bone();
+  hips.add(spine);spine.add(chest);chest.add(head);
+  const m=duel.moves[0].heavy,impact=m.wind+1;
+  const sample=t=>swordSample({key:'heavy',m,t},.07);
+  const coil=sample(Math.round(.48*impact)),drive=sample(Math.round(.74*impact));
+  const hit=sample(impact),finish=sample(impact+7);
+  const progress=i=>(drive[i]-coil[i])/(hit[i]-coil[i]);
+  assert(progress(7)>progress(8));
+  assert(finish[8]>hit[8]+.35);
+  const look=new Vector3(),q=new Quaternion();
+  for(let t=0;t<=m.total;t++){
+    const pose=sample(t);
+    hips.rotation.y=1.02+pose[7];
+    spine.rotation.set(.4,-.35,0);
+    chest.rotation.set(.12,-.2,.04);
+    head.rotation.set(.2,.48,0);
+    turnIntoCut(spine,chest,head,pose[8]);
+    look.set(0,0,1).applyQuaternion(chest.getWorldQuaternion(q));
+    assert(Math.abs(Math.atan2(look.x,look.z)-(.70+pose[8]))<1e-6);
+    look.set(0,0,1).applyQuaternion(head.getWorldQuaternion(q));
+    assert(look.x>.84&&Math.abs(look.y)<.27);
+  }
+});
+
+test('the hilt stays fixed in the palm with a bounded wrist throughout the cut',()=>{
+  const elbow=new Bone(),hand=new Bone(),weapon=makeWeapon(false);
+  elbow.add(hand);hand.position.x=-.212;
+  const m=duel.moves[0].heavy;
+  const q=new Quaternion(),local=new Quaternion(),palm=new Vector3();
+  for(let t=0;t<=m.total;t++){
+    const pose=swordSample({key:'heavy',m,t},.07);
+    elbow.rotation.set(-.1,.4+pose[8],.2);
+    weapon.rotation.set(pose[5],-.8,pose[4],'YZX');
+    const wrist=hand.getWorldPosition(new Vector3());
+    seatJian(hand,weapon);
+    assert(hand.getWorldPosition(new Vector3()).distanceTo(wrist)<1e-7);
+    assert(hand.quaternion.angleTo(new Quaternion())<=.96+1e-6);
+    const grip=hand.worldToLocal(weapon.position.clone());
+    hand.getWorldQuaternion(q).invert().multiply(weapon.quaternion);
+    if(!t){palm.copy(grip);local.copy(q);}
+    assert(palm.distanceTo(grip)<1e-6);
+    assert(local.angleTo(q)<1e-6);
   }
 });

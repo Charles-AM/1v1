@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {swordSample,restingReach} from './sword.mjs';
+import {seatJian,turnIntoCut,wrapFingers} from './jian.mjs';
 import {makeWeapon} from './weapons.mjs';
 import {fitStrike} from './contact.mjs';
 import {miroMotion,swordMotion} from './motion.mjs';
@@ -34,6 +35,7 @@ function fighter(gltf,id,clip){
     thigh:bone('UpperLeg',side),shin:bone('LowerLeg',side),foot:bone('Foot',side)
   }));
   for(const [name,b] of Object.entries(bones)){
+    if(id===0&&name.startsWith('J_Bip_R_'))continue;
     if(/(Index|Middle|Ring|Little)\d$/.test(name))b.rotateZ((name.includes('_L_')?-1:1)*(id===2?.25:1.1));
   }
   // Wrap the thumb across the curled index finger instead of leaving it in T-pose.
@@ -46,6 +48,7 @@ function fighter(gltf,id,clip){
       bone('Thumb3',side).rotation.set(0,s*.59,0);
     }
   }
+  if(id===0)wrapFingers(bone);
   const weapon=(id===0||id===3)?makeWeapon(id===3):null;
   if(weapon)group.add(weapon);
   const tmp=new T.Vector3(), tip=new T.Vector3();
@@ -98,8 +101,9 @@ function fighter(gltf,id,clip){
     if(weapon){
       // Stow the blade while the hands support the body.
       weapon.scale.setScalar(1-ease(tuck*1.4));
-      weapon.position.copy(arms[1].hand.localToWorld(tmp.set(-.073,-.025,.006)));
-      weapon.rotation.set(0,.08,id===3?-1.46:1.47);
+      weapon.rotation.set(0,.08,id===3?-1.46:1.47,id===0?'YZX':'XYZ');
+      if(id===0)seatJian(arms[1].hand,weapon);
+      else weapon.position.copy(arms[1].hand.localToWorld(tmp.set(-.073,-.025,.006)));
     }
     arms[0].hand.getWorldPosition(tip);
   }
@@ -144,7 +148,7 @@ function fighter(gltf,id,clip){
     const sink=sweep?chamber:parrying?wind*(1-recover):rising?load*.7:0;
     const stumble=p.reaction==='sweep'?hurt:0;
     const recoil=p.reaction==='uppercut'?.53:p.reaction==='roundhouse'?.42:.23;
-    const hipTurn=(strike-load*.6)*twist*.43+(sweep?.39*strike:0);
+    const hipTurn=cut?cut[7]:(strike-load*.6)*twist*.43+(sweep?.39*strike:0);
     rotate(hips,0,hipTurn);
     rotate(spine,.08+low+duck*.53+run*.65+guard*.14+.012*breath-hurt*(recoil+.11)+strike*(kick?-.36:.23)+load*.11+
       slip*.50+sink*.32+stumble*.64+(lunging?.34*strike:rising?-.44*strike:0),
@@ -264,11 +268,15 @@ function fighter(gltf,id,clip){
         knee=mix(knee,front?1.32:.22,strike);
         lift=mix(lift,front?1.17:-.75,strike);
       }
+      if(cut&&!air){
+        // Keep the lead knee tracking over the toes as the rear heel pivots.
+        legYaw-=hipTurn*(front?.87:.54);
+      }
       if(cut&&!air&&!special){
         // Pick up the rear foot to make space, then drive onto the front knee.
         const retreat=a.step?sin(PI*min(1,a.t/Math.floor(a.m.wind*.56))):0;
         const drive=strike*(kind==='heavy'||a.follow===2?.95:.64);
-        lift=mix(lift,front?1.08:-.34,drive);
+        lift=mix(lift,front?.94:-.51,drive);
         knee=mix(knee,front?1.23:.23,drive);
         if(!front){knee+=.53*retreat;lift+=.19*retreat;}
       }
@@ -285,7 +293,10 @@ function fighter(gltf,id,clip){
       rotate(shin,knee);
       rotate(foot,lift-knee+(air?.36:0)-(front?0:(sweep?.15:.64)*extension));
     }
-    if(sword&&!portrait&&!ko&&!won&&!p.stun)sword.apply(a);
+    if(cut&&!portrait&&!ko&&!won&&!p.stun){
+      sword?.apply(a);
+      turnIntoCut(spine,bone('UpperChest')||chest,head,cut[8]);
+    }
     if(motion){
       const weight=motion.apply(p,t,ko,won,portrait);
       body.rotation.y=mix(body.rotation.y,1.45,weight);
@@ -316,12 +327,15 @@ function fighter(gltf,id,clip){
       if(cut&&rival&&rival.distance>0){
         // Leave enough blade between the guard and target on a crowded swing.
         const {arm,elbow,hand}=arms[1];
-        const margin=(a.blocked??rival.guarding)?133:111;
+        const blocked=a.blocked??rival.guarding;
+        const room=rival.distance-(blocked?40:18);
+        const reach=max(36,room-93,min(61,room-49));
         const blend=(a.follow?1:ease(a.t/5))*ease((a.m.total-a.t)/7);
-        fitStrike(arm,elbow,hand,max(36,rival.distance-margin)*height/heightPx,false,blend);
+        fitStrike(arm,elbow,hand,reach*height/heightPx,false,blend);
       }
-      weapon.position.copy(arms[1].hand.localToWorld(tmp.set(-.073,-.025,.006)));
       if(id===0&&!portrait){
+        const hand=arms[1].hand;
+        hand.getWorldPosition(weapon.position);
         // Turn the cutting plane in depth at close range. Keep the vertical
         // travel of the tip and the full blade length, even on a short cut.
         let angle=cut?cut[4]:guardAngle;
@@ -337,13 +351,20 @@ function fighter(gltf,id,clip){
         if(angle<0)angle=max(angle,-Math.asin(min(1,max(0,(weapon.position.y*scale-8)/reach))));
         const available=reach*cos(angle);
         const extension=cut?cut[6]:restingReach;
-        const length=min(available*.99,room-weapon.position.x*scale);
-        const yaw=Math.acos(max(.23,min(.99,length/available-(1-extension)*.86)));
-        weapon.rotation.set(cut?cut[5]:.08,-yaw,angle,'YZX');
+        // Estimate from the wrist and refine once using the seated grip.
+        weapon.position.x+=.05;
+        for(let pass=0;pass<2;pass++){
+          const length=min(available*.99,room-weapon.position.x*scale);
+          const yaw=Math.acos(max(.23,min(.99,length/available-(1-extension)*.86)));
+          weapon.rotation.set(cut?cut[5]:.08,-yaw,angle,'YZX');
+          seatJian(hand,weapon);
+        }
       }else{
         const stance=-.8+(ultimate?1.45:skill?1.09:.9)*strike;
         const angle=portrait?(id===3?1.03:.84):mix(stance,-.98,close*(1-strike-load));
         weapon.rotation.set((id===3?-.12:.08)+.23*(strike-load),portrait&&id===0?.94:.075,angle,'ZYX');
+        if(id===0)seatJian(arms[1].hand,weapon);
+        else weapon.position.copy(arms[1].hand.localToWorld(tmp.set(-.073,-.025,.006)));
       }
     }
     // The captured uppercut uses the left hand. The procedural fallback uses the right.
