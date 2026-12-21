@@ -1,4 +1,14 @@
 'use strict';
+// Quick push on confirmed hits. Ease back before the next neutral exchange.
+function impactFrame(g,reduced){
+  if(reduced||!g.closeHit||g.ultimateHit)return 0;
+  const {age,force}=g.closeHit;
+  const ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
+  const distance=Math.abs(g.p[0].x-g.p[1].x);
+  const ground=1-ease(Math.max(g.p[0].y,g.p[1].y)/140);
+  return force*ground*(1-ease((distance-280)/230))*ease((age+1)/5)*(1-ease((age-6)/18));
+}
+
 // Cinematic effects run from simulation frames. The impact clock keeps advancing
 // during hit-stop, while both characters hold their contact poses.
 function ultimateFrame(g,reduced){

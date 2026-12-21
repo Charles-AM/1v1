@@ -3,6 +3,8 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {swordSample,restingReach,spinSample,spinEdge} from './sword.mjs';
 import {seatJian,turnIntoCut,wrapFingers} from './jian.mjs';
 import {makeWeapon} from './weapons.mjs';
+import {outfit} from './costume.mjs';
+import {expression} from './expression.mjs';
 import {fitStrike} from './contact.mjs';
 import {miroMotion,swordMotion} from './motion.mjs';
 
@@ -26,11 +28,17 @@ function fighterLight(shader){
 function fighter(gltf,id,clip){
   const body=gltf.scene,group=new T.Group(),bones={};
   group.add(body);
+  const faces=[];
   body.traverse(m=>{
     if(m.isBone)bones[m.name]=m;
     if(!m.isMesh)return;
     m.frustumCulled=false;
+    if(m.morphTargetInfluences)faces.push(m);
     const mat=m.material;
+    if(/CLOTH/.test(mat.name)){
+      // Dye the existing fabric without painting over seams or folds.
+      mat.color.multiply(new T.Color([0xffe1d9,0xcadfff,0x86cbf6,0xada3da,0xffead5][id]));
+    }
     mat.roughness=/HAIR/.test(mat.name)?.64:.82;
     if(mat.map){
       mat.map.minFilter=T.LinearMipmapLinearFilter;
@@ -43,6 +51,7 @@ function fighter(gltf,id,clip){
     if(mat.name.includes('Brow')||mat.name.includes('Eyeline'))m.renderOrder=2;
   });
   const bone=(key,side='C')=>bones['J_Bip_'+side+'_'+key];
+  outfit(id,bone);
   const hips=bone('Hips'),spine=bone('Spine'),chest=bone('Chest'),head=bone('Head');
   body.updateMatrixWorld(true);
   const height=head.getWorldPosition(new T.Vector3()).y+.152;
@@ -148,6 +157,16 @@ function fighter(gltf,id,clip){
     const cut=id===0&&a?swordSample(a,guardAngle):null;
     const spin=cut&&kind==='heavy'?spinSample(a):null;
     const strike=cut?cut[1]:release*(1-recover),load=cut?cut[0]:wind*(1-release);
+    const impact=rival?.impact;
+    const flinch=impact?impact.force*ease((impact.age+1)/4)*(1-ease((impact.age-5)/10)):0;
+    const pain=max(hurt,flinch);
+    const weights=expression(id,t,ko||p.stun?0:min(1,strike+.55*load),pain,ko);
+    for(const face of faces){
+      for(const name in weights){
+        const i=face.morphTargetDictionary[name];
+        if(i!=null)face.morphTargetInfluences[i]=weights[name];
+      }
+    }
     const kick=!!a?.kickGap;
     // Chamber, extend and re-chamber before lowering the foot. Keep the thigh
     // tracking the opponent in the arena plane as the hip turns.
@@ -191,8 +210,8 @@ function fighter(gltf,id,clip){
       if(id===0&&portrait&&front){pitch=.24;bend=1.17;}
       if(id===1){pitch+=front?.13:.22;bend+=.04;}
       if(id===2){pitch=front?.93:.23;bend=front?.72:1.13;}
-      if(id===3){pitch=front?1.04:.73;bend=front?1.53:1.39;}
-      if(id===4){pitch+=.12;bend-=.18;}
+      if(id===3){pitch=front?.92:.46;bend=front?1.65:1.32;}
+      if(id===4){pitch+=front?.28:.19;bend+=front?-.14:.04;}
       pitch+=.02*breath-.16*s*step;
       pitch=mix(pitch,.82,guard);bend=mix(bend,1.85,guard);spread=mix(spread,.14,guard);
       if(cut){
@@ -235,7 +254,13 @@ function fighter(gltf,id,clip){
         pitch=mix(pitch,front?1.17:-1.02,load);
         pitch=mix(pitch,front?-.91:1.66,strike);bend=mix(bend,.16,strike);
       }
-      if(run||hurt||ko||won){
+      if(hurt){
+        const give=min(1,1.18*pain);
+        pitch=mix(pitch,front?.03:-.46,give);
+        bend=mix(bend,front?1.9:.95,give);
+        spread=mix(spread,front?.33:.53,give);
+      }
+      if(run||ko||won){
         pitch=ko?.12:won&&front?2.63:-.78;
         bend=won?.37:.51;spread=.38;
       }
@@ -253,6 +278,11 @@ function fighter(gltf,id,clip){
       hand.rotation.set(0,0,0);
       let lift=(jizo?.09:.26)*s+step*s*(jizo?.16:.42);
       let knee=(jizo?.08:.35)+.1*guard+low+max(0,-cos(p.stride)*s)*Math.abs(p.walk)*.45;
+      if(!a&&!air&&!ko&&!won&&!hurt&&!run){
+        const settle=[.035,0,.012,.115,.087][id]*(1-duck);
+        knee+=settle*(1.6+.26*breath);
+        lift+=settle*(1+.14*breath);
+      }
       if(air){lift+=front?.62:.23;knee+=front?.72:1.04;}
       if(run){lift+=s*.34;knee+=front?.41:.12;}
       lift+=knee*.55+(jizo?.03:.15)*s*strike;
@@ -317,6 +347,10 @@ function fighter(gltf,id,clip){
           knee=mix(knee,front?1.39+.59*slip:.31,strike*enter);
         }
       }
+      if(!air&&!ko&&pain){
+        knee+=pain*(front?.36:.24);
+        lift+=pain*(front?.23:.11);
+      }
       if(ko){lift=front?1.4:.8;knee=front?1.5:2.2;}
       rotate(thigh,-lift,legYaw,spreadLeg);
       rotate(shin,knee);
@@ -329,6 +363,19 @@ function fighter(gltf,id,clip){
     if(motion){
       const weight=motion.apply(p,t,ko,won,portrait);
       body.rotation.y=mix(body.rotation.y,1.45,weight);
+      // The captured boxing guard has a deep chin tuck. Lift the gaze
+      // without adding rotation to the neck during a reaction.
+      head.rotateX(-.32*weight*(1-.57*strike));
+    }
+    if(id===3&&!portrait&&!ko&&!won)head.rotateX(-.12*(1-hurt));
+    // Body blows fold the ribs over the hips. A high strike turns the
+    // chin first. The arms give with the blow instead of dropping at once.
+    if(flinch&&!ko){
+      const high=impact.high;
+      spine.rotateX((high?-.09:.28)*flinch);
+      chest.rotateY(impact.twist*.28*flinch);
+      head.rotateY(-impact.twist*.44*flinch);
+      head.rotateX((high?-.19:.18)*flinch);
     }
     // Coil low into Iron Rush and drive the rear shoulder through the cross.
     if(skill&&id===1&&motion){

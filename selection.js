@@ -68,29 +68,6 @@ function selection(ui,ctx,images,layer,tools){
   button('play',mode==='practice'?'START TRAINING':'START DUEL',874,631,338,70,true);
 }
 
-function technique(ctx,p,t,f,path){
-  const {key,m}=p.attack,reach=m.reach;
-  ctx.translate(0,-148);
-  if(p.id===2&&key==='heavy'){
-    const count=3;
-    for(let i=0;i<count;i++){
-      const x=79+(reach-90)*(i+1)/count,h=75+(i+1)*85/count+Math.sin(i*13+t*.2)*14;
-      path([[x-25,143],[x+12,-h*.45],[x+20,139]],'#3183daba',f.glow,2);
-      path([[x-7,128],[x+12,-h*.45],[x+16,54]],'#b5fbff');
-    }
-  }else if(p.id===4){
-    ctx.save();ctx.translate(35,12);ctx.rotate(-.35);
-    ctx.scale(reach-35,87);ctx.beginPath();
-    ctx.arc(0,0,1,-1.64,.64);ctx.arc(0,0,.94,.64,-1.64,true);
-    ctx.fillStyle=f.glow;ctx.fill();ctx.restore();
-  }else{
-    for(let i=0;i<4;i++){
-      const y=(i-2)*13+Math.sin(t+i)*8;
-      path([[30,y+12],[reach-20,y-8],[reach,y-6]],i%2?f.glow:f.color);
-    }
-  }
-}
-
 // Special moves stay in the arena. The limb drives the trail and the game
 // clock drives the expanding hit effect, even while the pose is held.
 function skillArt(ctx,p,f,path,hx,hy,reduced){

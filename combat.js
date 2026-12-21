@@ -37,7 +37,7 @@ const Duel = (() => {
     g.phase=g.mode==='practice'?'fight':'intro';
     g.delay=g.phase==='intro'?102:0;
     g.remaining=60*75;
-    g.freeze=0;g.ultimateHit=null;
+    g.freeze=0;g.ultimateHit=null;g.closeHit=null;
     g.winner=-1;
     g.events=[];
     g.brain={wait:25,input:{},rest:0};
@@ -355,6 +355,10 @@ const Duel = (() => {
         age:0,damage,ground:q.y};
       g.freeze=15;
     }
+    if(fighters[p.id].training){
+      const force=key==='light'?(a.follow===2?.79:.43):key==='heavy'?1:.89;
+      g.closeHit=key==='ult'?null:{age:0,target:q.side,force,high:y>=211,twist:a.follow===1?-1:1};
+    }
     event(g,'hit',p,{...impact,damage});
   }
   function cpu(g){
@@ -422,6 +426,7 @@ const Duel = (() => {
   function step(g,left={},right={}){
     g.events=[];
     if(g.phase==='over')return;
+    if(g.closeHit&&++g.closeHit.age>=24)g.closeHit=null;
     if(g.ultimateHit&&++g.ultimateHit.age>=44)g.ultimateHit=null;
     for(const p of g.p)if(p.attack?.contactAge!=null)p.attack.contactAge++;
     if(g.freeze){

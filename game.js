@@ -115,10 +115,13 @@
         ['#fffde6',hit?'#ffab37':'#98f2ff','#fff8ce'];
       if(power&&ui.rig)skillSound(g.p[e.side].id,true);
       else if(power)sound(e.key==='ult'?97:136,28,e.key==='ult'?.54:.32,'triangle',.35);
-      for(let i=0;i<(reduced?5:31);i++){
-        const angle=Math.random()*Math.PI*2, speed=3+Math.random()*13;
+      const physical=ui.rig&&hit&&!power;
+      const contactColors=physical&&g.p[e.side].id===2?['#c4faff','#6cdafb','#ffffff']:colors;
+      const count=reduced?5:physical?(e.key==='heavy'?16:9):31;
+      for(let i=0;i<count;i++){
+        const angle=Math.random()*Math.PI*2, speed=3+Math.random()*(physical?7:13);
         ui.sparks.push({x:e.x,y:e.y,source:e.side,age:0,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,
-          color:colors[i%3],life:6+Math.random()*11});
+          color:contactColors[i%3],life:6+Math.random()*(physical?5:11)});
       }
     }
   }

@@ -10,7 +10,7 @@ function createView(canvas,layer,images){
   ctx.scale(canvas.width/W,canvas.height/H);
   const {sin,cos,PI}=Math;
   const roster=Duel.fighters;
-  const swordTrails=new WeakMap();
+  const strikeTrails=new WeakMap();
   const display='Impact, "Avenir Next Condensed", "Arial Black", sans-serif';
   function text(s,x,y,size,fill=white,align='center',bold=true,slant=0,limit=1200){
     ctx.save();
@@ -138,16 +138,21 @@ function createView(canvas,layer,images){
       // Frame close ground exchanges more tightly, leaving room for jumps.
       const lift=Math.min(1,Math.max(a.y,b.y)/164);
       const framing=ui.rig&&!ui.reduced ? .41-.26*lift*lift-.16*(film?.strength||0) : .25;
-      const zoom=1+Math.max(0,1-Math.abs(a.x-b.x)/640)*framing+(film?.zoom||0);
+      const push=ui.rig&&!film?impactFrame(g,ui.reduced):0;
+      const zoom=1+Math.max(0,1-Math.abs(a.x-b.x)/640)*framing+(film?.zoom||0)+.285*push;
       const mid=Duel.clamp((a.x+b.x)/2,640/zoom,1280-640/zoom);
       const origin=(640-mid)*.28;
       const shake=ui.shake+(film?.shake||0);
       const sx=x=>640+(x-mid)*zoom;
-      const ground=touch?548:581;
+      const ground=(touch?548:581)+12*push;
       const camY=ground+shake*.5;
       const art=film&&ultimateArt(ctx,film,{path,text,roster,sx,camY,zoom,shake,touch});
       const background=images[stage.id];
       const left=-60+origin+shake;
+      ctx.save();
+      ctx.translate(640,ground);
+      ctx.scale(1+push*.077,1+push*.077);
+      ctx.translate(-640,-ground);
       if(stage.id==='terrace'){
         ctx.drawImage(background,left,touch?-56:-28,1400,touch?786:767);
       }else{
@@ -158,6 +163,11 @@ function createView(canvas,layer,images){
         ctx.drawImage(background,0,0,sw,12,x,0,w,top);
         ctx.drawImage(background,0,0,sw,split,x,top,w,skyHeight);
         ctx.drawImage(background,0,split,sw,sh-split,x,top+skyHeight,w,H-top-skyHeight);
+      }
+      ctx.restore();
+      if(push){
+        ctx.fillStyle='rgba(12,17,34,'+(.17*push)+')';
+        ctx.fillRect(0,0,W,H);
       }
       weather(g.tick);
       art?.backdrop();
@@ -177,7 +187,8 @@ function createView(canvas,layer,images){
           const gap=(q.x-p.x)*p.face;
           // Let the sword reopen to its normal guard as knockback creates room.
           const distance=p.id===0?gap:Math.min(gap,p.attack?.contactDistance??Infinity);
-          const rival={distance:distance*zoom/scale,contact:(p.attack?.contactDistance??gap)*zoom/scale,
+          const rival={impact:g.closeHit?.target===p.side?g.closeHit:null,
+            distance:distance*zoom/scale,contact:(p.attack?.contactDistance??gap)*zoom/scale,
             elevation:(q.y-p.y)*.89/scale,
             height:([278,296,304,286,273][q.id]||285)-q.duck*74,guarding:q.guarding};
           hands.push(ui.rig.fight(p,x,y,scale,g.tick,ko,!film?.hit&&g.winner===p.side,false,rival));
@@ -187,17 +198,17 @@ function createView(canvas,layer,images){
         hands.push(Models.draw(mesh,p,g.tick,ko,g.winner===p.side));
       }
       if(mesh)mesh.finish();else ui.rig.render();
-      function bladeTrail(p){
+      function strikeTrail(p){
         const a=p.attack,f=roster[p.id],[hx,hy]=hands[p.side];
         // Store points in arena space so zoom, shake and hit-stop don't
         // leave detached streaks or add duplicate points to the trail.
         const impact=a.cutImpact??a.m.wind+1;
         const age=a.t-impact;
-        if(age<(a.key==='heavy'?-8:-5)||age>7)return;
-        let trail=swordTrails.get(a);
-        if(!trail){trail=[];swordTrails.set(a,trail);}
+        if(age<(p.id===0&&a.key==='heavy'?-8:-5)||age>7)return;
+        let trail=strikeTrails.get(a);
+        if(!trail){trail=[];strikeTrails.set(a,trail);}
         if(trail.at(-1)?.t!==a.t){
-          trail.push({t:a.t,x:mid+(hx-shake-640)/zoom,y:camY-hy});
+          trail.push({t:a.t,x:mid+(hx-shake-640)/zoom,y:(camY-hy)/zoom});
           while(trail[0].t<a.t-4)trail.shift();
         }
         ctx.save();
@@ -206,17 +217,17 @@ function createView(canvas,layer,images){
         for(let j=1;j<trail.length;j++){
           const prev=trail[j-1],now=trail[j];
           const power=(1-(a.t-now.t)/4)*Math.min(1,(7-age)/4);
-          const edge=[[sx(prev.x)+shake,camY-prev.y],[sx(now.x)+shake,camY-now.y]];
-          ctx.globalAlpha=power*.31;
+          const edge=[[sx(prev.x)+shake,camY-prev.y*zoom],[sx(now.x)+shake,camY-now.y*zoom]];
+          ctx.globalAlpha=power*(p.id===0?.31:.17);
           path(edge,null,f.color,(a.key==='heavy'?15:9)*power);
-          ctx.globalAlpha=power*.84;
+          ctx.globalAlpha=power*(p.id===0?.84:.49);
           path(edge,null,f.glow,2.3*power);
         }
         ctx.restore();
       }
       // The backhand travels behind Nari while her back faces the camera.
       if(ui.rig&&!ui.reduced){
-        for(const p of g.p)if(p.id===0&&p.attack?.key==='heavy')bladeTrail(p);
+        for(const p of g.p)if(p.id!==1&&p.attack?.key==='heavy')strikeTrail(p);
       }
       ctx.drawImage(layer,0,0,W,H);
       for(const p of g.p){
@@ -233,8 +244,8 @@ function createView(canvas,layer,images){
         if(a){
           if(ui.rig&&a.key==='ult')continue;
           const [hx,hy]=hands[p.side];
-          if(ui.rig&&p.id===0&&(a.key==='light'||a.key==='heavy')){
-            if(!ui.reduced&&a.key==='light')bladeTrail(p);
+          if(ui.rig&&p.id!==1&&(a.key==='light'||a.key==='heavy')){
+            if(!ui.reduced&&a.key==='light'&&(p.id===0||p.id===3))strikeTrail(p);
             continue;
           }
           if(ui.rig&&a.key==='skill'){
@@ -265,9 +276,7 @@ function createView(canvas,layer,images){
           }
           if(active){
             ctx.save();ctx.translate(x,y);ctx.scale(p.face*zoom,zoom);ctx.shadowColor=f.color;ctx.shadowBlur=13;
-            if(ui.rig){
-              technique(ctx,p,g.tick,f,path);
-            }else if(p.id===1&&a.key==='skill'){
+            if(p.id===1&&a.key==='skill'){
               const pts=Array.from({length:18},(_,j)=>[105+15*j,-153+sin(j*17+g.tick)*15]);
               path(pts,null,f.color,17);path(pts,null,white,4);
               for(let i=0;i<3;i++){
@@ -293,14 +302,14 @@ function createView(canvas,layer,images){
       for(const s of ui.sparks){
         const source=g.p[s.source],move=source?.attack;
         // Anchor a burst once to the rendered limb, including zoom and jump height.
-        if(ui.rig&&!s.anchored&&move?.used&&[0,1,4].includes(source.id)){
+        if(ui.rig&&!s.anchored&&move?.used&&!(source.id===2&&move.key==='skill')){
           const [hx,hy]=hands[s.source];
-          const offset=source.id===0?0:move.key==='heavy'||source.id===4?17:10;
+          const offset=source.id===0||source.id===3?0:move.key==='heavy'||source.id===4?17:10;
           s.x=mid+(hx-shake-640)/zoom+source.face*offset+s.age*s.vx/zoom;
-          s.y=camY-hy+s.age*s.vy;
+          s.y=(camY-hy)/zoom+s.age*s.vy/zoom;
           s.anchored=true;
         }
-        const x=sx(s.x)+shake,y=camY-s.y;
+        const x=sx(s.x)+shake,y=camY-s.y*(s.anchored?zoom:1);
         path([[x,y],[x+s.vx*1.8,y-s.vy*1.8]],null,s.color,s.life*.24);
       }
       fade(0,194,'#05091bef');fade(720,592,'#060914e8');

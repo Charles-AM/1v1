@@ -270,3 +270,34 @@ test('ultimate artwork renders across charge, impact and recovery with reduced m
     assert.equal(ctx.ultimateFrame(g,false),null);
   }
 });
+
+test('close camera responds to clean hits, respects reduced motion and clears on schedule',()=>{
+  const fs=require('node:fs'),vm=require('node:vm');
+  const ctx=vm.createContext({});
+  for(const file of ['combat','roster','ultimate']){
+    vm.runInContext(fs.readFileSync(__dirname+'/'+file+'.js','utf8'),ctx);
+  }
+  const duel=vm.runInContext('installRoster(Duel); Duel',ctx);
+  function strike(key,gap,guard=false){
+    const g=duel.create('local',0);
+    g.phase='fight';
+    g.p[1].x=g.p[0].x+gap;
+    for(let i=0;i<40&&!g.closeHit;i++)duel.step(g,i?{}:{press:key},{guard});
+    return g;
+  }
+  assert.equal(strike('heavy',500).closeHit,null);
+  assert.equal(strike('heavy',210,true).closeHit,null);
+  const g=strike('heavy',210),light=strike('light',184);
+  const tick=g.tick;
+  for(let i=0;i<4;i++){duel.step(g);duel.step(light);}
+  assert.equal(g.tick,tick);
+  assert.equal(g.closeHit.target,1);
+  assert.equal(ctx.impactFrame(g,true),0);
+  assert(ctx.impactFrame(g,false)>ctx.impactFrame(light,false));
+  assert(ctx.impactFrame(light,false)>0);
+  g.p[1].y=165;
+  assert.equal(ctx.impactFrame(g,false),0);
+  for(let i=0;i<20;i++)duel.step(g);
+  assert.equal(g.closeHit,null);
+  assert.equal(ctx.impactFrame(g,false),0);
+});

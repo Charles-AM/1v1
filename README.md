@@ -131,6 +131,12 @@ npm run build -- ..
 npm test
 ```
 
+### Close combat and costumes
+
+The five-fighter build keeps five facial shapes from the original VRoid files for blinking, focused eyes and brows, exertion and pain. The outfits use joint-mounted details fitted to these exports. Editing a fighter’s proportions in VRoid may require adjusting the measurements in `costume.mjs`. Rebuild with `node pack.cjs ..` after changing a model. The original VRM files are read-only inputs.
+
+In Training, press K to check the close camera on a heavy hit. Press R and try J for a lighter response. The camera eases out as the fighters separate or jump. Reduced motion disables the extra camera movement. Hits, guards and damage still use the same simulation clock.
+
 ### Nari sword motion playtest
 
 The local 3D build reads an optional `Nari.motion.json` alongside the character models. In Training, use J for a straight thrust, J again after it lands for a rising cut, then J for a lunging pierce or K for a spinning backhand slash. K also works on its own. Nari pivots, looks over her shoulder and brings the sword around into a high guard. Nari steps back when crowded, with a shorter retreat on J. A wall limits the step. The extra forward travel on a confirmed light combo lets her follow knockback.

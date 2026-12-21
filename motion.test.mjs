@@ -637,3 +637,49 @@ test('the spinning blade crosses behind Nari and keeps its projected reach durin
     }
   }
 });
+
+test('expressions follow hit-stop and recover from a blink, attack or knockout',async()=>{
+  const {expression}=await import('./expression.mjs');
+  for(let id=0;id<5;id++){
+    const t=184+id*17-37*id-73+4;
+    const blink=expression(id,t,0,0,false);
+    assert.equal(blink.Fcl_EYE_Close,1);
+    assert.equal(expression(id,t,1,0,false).Fcl_EYE_Close,0);
+    const hurt=expression(id,t+9,0,1,false);
+    assert(hurt.Fcl_MTH_A>0&&hurt.Fcl_EYE_Close>.8);
+    assert.deepEqual(hurt,expression(id,t+9,0,1,false));
+    assert.equal(expression(id,t+9,0,0,true).Fcl_EYE_Close,1);
+    assert.equal(expression(id,t+9,0,0,false).Fcl_EYE_Close,0);
+  }
+});
+
+test('each costume batches fittings once per joint with finite geometry',async()=>{
+  const {outfit}=await import('./costume.mjs');
+  for(let id=0;id<5;id++){
+    const bones=new Map();
+    const bone=(name,side='C')=>{
+      const key=side+name;
+      if(!bones.has(key)){
+        const b=new Bone();
+        b.name=key;
+        b.position.set(side==='R'?-.22:.22,-.48,0);
+        bones.set(key,b);
+      }
+      return bones.get(key);
+    };
+    outfit(id,bone);
+    let count=0;
+    for(const joint of bones.values()){
+      assert(joint.children.length<=1);
+      for(const mesh of joint.children){
+        count++;
+        const {position,color,normal}=mesh.geometry.attributes;
+        assert.equal(position.count,color.count);
+        assert.equal(position.count,normal.count);
+        assert(position.array.every(Number.isFinite));
+        assert(normal.array.every(Number.isFinite));
+      }
+    }
+    assert(count>=1&&count<=6);
+  }
+});
