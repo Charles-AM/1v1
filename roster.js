@@ -27,7 +27,7 @@ function installRoster(duel){
   // Keep the variants separate from the four base buttons and from classic Ren.
   // Center separation for an extended leg, including the foot and the
   // opponent's near surface. Distances are in unzoomed arena pixels.
-  duel.fighters[1].kickGaps={front:184,roundhouse:187,sweep:192,flying:184};
+  duel.fighters[1].kickGaps={front:184,roundhouse:187,sweep:167,flying:184};
   const jizo=duel.fighters[2];
   jizo.trainingGap=446;
   jizo.meleeRange=165;
@@ -54,7 +54,7 @@ function installRoster(duel){
     uppercut:m(10,4,23,141,116,28,6,36),
     roundhouse:m(13,5,23,179,132,24,23,33),
     sweep:m(14,5,24,165,87,31,5,23),
-    flying:m(7,9,16,176,102,20,12,85),
+    flying:m(12,6,18,176,102,20,12,85),
     lunge:m(10,5,22,150,89,17,10,126),
     intercept:m(8,0,20,0,0,0,0,0),
     riposte:m(6,4,20,155,157,28,19,49)

@@ -1019,3 +1019,31 @@ test('Miro one-two is a complete two-punch combo without needing a third input',
     assert.equal(g.p[0].attack,null);
   }
 });
+
+test('new snap kicks chamber before contact, extend at impact and retract before landing',async()=>{
+  const {kickPhase}=await import('./miro-kicks.mjs');
+  for(const form of ['sweep','flying']){
+    const m=duel.fighters[1].karate[form],a={form,m,t:0};
+    assert.equal(kickPhase(a).lift,0);
+    a.t=Math.floor((m.wind+1)*.48);
+    const chamber=kickPhase(a);
+    assert(chamber.lift>.85&&chamber.snap===0);
+    a.t=m.wind+1;
+    assert.equal(kickPhase(a).snap,1);
+    a.t=Math.ceil(m.wind+1+(m.total-m.wind-1)*.5);
+    assert.equal(kickPhase(a).snap,0);
+    a.t=m.total;
+    assert.equal(kickPhase(a).lift,0);
+  }
+});
+
+test('early Miro jump kick connects near the apex of a compact jump',()=>{
+  for(const reverse of [false,true]){
+    const g=spar(200,reverse),p=g.p[0];
+    duel.step(g,{press:'jump'});duel.step(g,{press:'heavy'});
+    for(let i=0;i<24&&!p.attack.used;i++)duel.step(g);
+    assert(p.attack.used);
+    assert(p.y>65&&p.y<120);
+    assert(Math.abs(p.vy)<3);
+  }
+});

@@ -81,6 +81,9 @@ const Duel = (() => {
     p.lastAttack=g.tick;
     p.lastMove=key;
     p.attack={key,m,t:0,used:false,follow:p.chain,form};
+    // Early jump-kicks use a compact hop, so the strike is near its apex.
+    // A kick started late in a normal jump retains the existing trajectory.
+    if(style&&form==='flying'&&p.y<38&&p.vy>12.5)p.vy=12.5;
     if(fighters[p.id].sword){
       // Time the cut for the expected meeting point during a moving attack.
       // Include the fading push from the last hit when chaining at max range.

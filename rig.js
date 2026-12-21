@@ -10,6 +10,7 @@ import {expression} from './expression.mjs';
 import {footwork,transitions} from './flow.mjs';
 import {fitStrike,plantFoot} from './contact.mjs';
 import {miroMotion,swordMotion} from './motion.mjs';
+import {kickPhase} from './miro-kicks.mjs';
 
 const {sin,cos,PI,min,max}=Math;
 const mix=(a,b,t)=>a+(b-a)*t;
@@ -91,7 +92,7 @@ function fighter(gltf,id,clip){
   if(id===0)wrapFingers(bone);
   const weapon=(id===0||id===3)?makeWeapon(id===3):null;
   if(weapon)group.add(weapon);
-  const tmp=new T.Vector3(), tip=new T.Vector3();
+  const tmp=new T.Vector3(), tip=new T.Vector3(), baseL=new T.Vector3(),baseR=new T.Vector3(),pelvis=new T.Vector3();
   const rest=new Map();
   for(const b of Object.values(bones))rest.set(b,b.quaternion.clone());
   const gait=footwork(id);
@@ -440,7 +441,7 @@ function fighter(gltf,id,clip){
       body.rotation.y=mix(body.rotation.y,1.45,weight);
       // The captured boxing guard has a deep chin tuck. Lift the gaze
       // without adding rotation to the neck during a reaction.
-      if(!ko&&!won&&!p.stun)head.rotateX(-.24*weight*(sweep?1:1-.57*strike));
+      if(!ko&&!won&&!p.stun)head.rotateX(-.24*weight*(sweep||flying?1:1-.57*strike));
     }
     if(neutral){
       // Offset the ribs and the hands from the pelvis, with the head
@@ -493,18 +494,33 @@ function fighter(gltf,id,clip){
       }
     }
     if(!portrait)blendPose(p,t,state);
-    // Miro's down-kick is a short lead-leg strike, not a full-body sweep.
-    // Keep the captured neutral guard and head orientation. Lift, extend low,
-    // re-chamber and return, with the rear leg supporting the body throughout.
-    if(id===1&&sweep&&motion&&!portrait){
-      const contact=a.m.wind+1,tail=max(0,(a.t-contact)/(a.m.total-contact));
-      const chamber=ease(a.t/(contact*.48))*(1-ease((tail-.55)/.45));
-      const drive=ease((a.t-contact*.48)/(contact*.52))*(1-ease(tail/.58));
-      const {foot}=arms[0];
-      foot.getWorldPosition(tmp);
-      const x=mix(54,146,drive)*unit;
-      const y=footY+mix(77,43,drive)*unit;
-      plantFoot(arms[0],x,y,tmp.z*.45,0,chamber);
+    // Use one stable guard for the two snap kicks, then animate the feet
+    // in stage space with a knee-leading chamber and a quick retraction.
+    const snapKick=id===1&&(sweep||flying)&&motion&&!portrait;
+    let baseFloor;
+    if(snapKick){
+      const {lift,snap,land}=kickPhase(a);
+      arms[0].foot.getWorldPosition(baseL);
+      arms[1].foot.getWorldPosition(baseR);
+      hips.getWorldPosition(pelvis);
+      baseFloor=min(baseL.y,baseR.y);
+      if(sweep){
+        // Move weight over the planted rear foot without translating that foot.
+        body.position.x=-16*unit*lift;
+        plantFoot(arms[1],baseR.x,baseR.y,baseR.z,0,lift);
+        const x=pelvis.x+mix(48,132,snap)*unit;
+        const y=baseFloor+mix(61,36,snap)*unit;
+        plantFoot(arms[0],x,y,baseL.z*.78,0,lift);
+      }else{
+        // Keep the trunk up in flight: the lead knee tucks, the rear foot
+        // extends toward the rival, then both legs unfold for touchdown.
+        const heightGate=ease(p.y/26);
+        const airLift=lift*heightGate;
+        const x=pelvis.x+mix(40,151,snap)*unit;
+        const y=baseFloor+mix(103,102,snap)*unit;
+        plantFoot(arms[1],x,y,baseR.z*.58,0,airLift,{x:.86,y:.72,z:.24});
+        plantFoot(arms[0],pelvis.x+34*unit,baseFloor+(83-19*snap)*unit,baseL.z,0,airLift*(1-.4*land));
+      }
     }
     for(const {foot} of arms){
       foot.updateWorldMatrix(true,false);
@@ -513,10 +529,10 @@ function fighter(gltf,id,clip){
     // Raise/lower the hips to keep the lowest foot on the plane as the knees flex.
     // Keep the airborne arc independent of the folded support leg.
     const airborne=lotus&&ultimate?ease(p.y/36):0;
-    body.position.y=(footY-ground)*(1-airborne);
+    body.position.y=(footY-(snapKick&&flying?baseFloor:ground))*(1-airborne);
     if(lotus&&kick&&rival?.distance>0){
       body.position.x=-lotusStance(a,rival.distance,rival.guarding)*height/heightPx;
-    }else if(kick&&rival&&rival.distance>0){
+    }else if(kick&&rival&&rival.distance>0&&!snapKick){
       // Shift the hips over the support leg as the knee comes up. Hold the
       // stance through impact, then return after the kicking foot retracts.
       const set=ease(a.t/(a.m.wind*.68));

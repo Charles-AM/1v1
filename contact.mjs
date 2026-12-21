@@ -55,7 +55,8 @@ export function fitStrike(top,mid,end,stop,leg,weight){
 
 // Two-link walking IK. Use an explicit forward knee pole so a nearly
 // straight support leg cannot flip as the other foot swings through.
-export function plantFoot(limb,x,y,z,pitch,weight){
+export function plantFoot(limb,x,y,z,pitch,weight,kneePole){
+  if(weight<=0)return;
   const {thigh,shin,foot}=limb;
   thigh.getWorldPosition(root);
   shin.getWorldPosition(joint);
@@ -67,7 +68,8 @@ export function plantFoot(limb,x,y,z,pitch,weight){
   const d=Math.min(a+b-.0005,Math.max(Math.abs(a-b)+.0005,axis.length()));
   axis.normalize();
   target.copy(root).addScaledVector(axis,d);
-  pole.set(1,0,limb.front?-.22:.34);
+  if(kneePole)pole.set(kneePole.x,kneePole.y,kneePole.z);
+  else pole.set(1,0,limb.front?-.22:.34);
   pole.addScaledVector(axis,-pole.dot(axis)).normalize();
   const along=(a*a-b*b+d*d)/(2*d);
   hinge.copy(root).addScaledVector(axis,along).addScaledVector(pole,Math.sqrt(Math.max(0,a*a-along*along)));
