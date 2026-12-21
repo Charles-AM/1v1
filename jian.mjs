@@ -7,16 +7,16 @@ const aim=new Vector3(),direction=new Vector3(),world=new Quaternion(),correctio
 
 // The capture turns back early on a sweep. Match the chest to the blade's
 // timeline after sampling the clip, retaining its pitch and shoulder motion.
-export function turnIntoCut(spine,chest,head,turn){
+export function turnIntoCut(spine,chest,head,turn,spin){
   const heading=bone=>{
     direction.copy(forward).applyQuaternion(bone.getWorldQuaternion(world));
     return Math.atan2(direction.x,direction.z);
   };
   // The pelvis only rotates around the vertical axis.
-  spine.quaternion.premultiply(correction.setFromAxisAngle(up,.70+turn-heading(chest)));
+  spine.quaternion.premultiply(correction.setFromAxisAngle(up,.70+turn-(spin?.chest??0)-heading(chest)));
   // Keep sight of the opponent even as the captured torso leans forward.
   // Retain a little of the nod. Aim in parent space to preserve head roll.
-  const yaw=1.18+.27*turn;
+  const yaw=1.18+.27*turn-(spin?.gaze??0);
   direction.copy(forward).applyQuaternion(head.getWorldQuaternion(world));
   const pitch=-.09+.18*(direction.y+.11);
   aim.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));

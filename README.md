@@ -133,7 +133,7 @@ npm test
 
 ### Nari sword motion playtest
 
-The local 3D build reads an optional `Nari.motion.json` alongside the character models. In Training, use J for a straight thrust, J again after it lands for a rising cut, then J for a lunging pierce or K for a broad side slash. K also works on its own. Nari steps back when crowded, with a shorter retreat on J. A wall limits the step. The extra forward travel on a confirmed light combo lets her follow knockback.
+The local 3D build reads an optional `Nari.motion.json` alongside the character models. In Training, use J for a straight thrust, J again after it lands for a rising cut, then J for a lunging pierce or K for a spinning backhand slash. K also works on its own. Nari pivots, looks over her shoulder and brings the sword around into a high guard. Nari steps back when crowded, with a shorter retreat on J. A wall limits the step. The extra forward travel on a confirmed light combo lets her follow knockback.
 
 The current playtest adapts a rising section of Sword_Combo_A and the horizontal Sword_Sweep from [Quaternius Universal Animation Library 2](https://quaternius.com/packs/universalanimationlibrary2.html), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Use the [animation-only DEF skeleton conversion](https://github.com/marginsystems/the-lost-storm/blob/5f407c6f696de16d46b4bbe8dce62dd85b43cf63/public/models/animations/combat.glb) as input. The importer samples the original 30 Hz timeline and transfers eight torso and sword-arm joints into Nari’s rest pose. Only the two trimmed sequences go into the local build. Straight thrusts use the authored arm and blade trajectory. Earlier files with downward strikes skip those tracks.
 

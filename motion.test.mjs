@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Bone,Quaternion,Vector3} from 'three';
 import {fitStrike} from './contact.mjs';
-import {swordSample} from './sword.mjs';
+import {swordSample,spinSample,spinEdge} from './sword.mjs';
 import {turnIntoCut,seatJian} from './jian.mjs';
 import {makeWeapon} from './weapons.mjs';
 import {miroMotion,jabSample,strikeSample,swordMotion} from './motion.mjs';
@@ -544,13 +544,13 @@ test('straight thrusts extend level and slashes sweep across at torso height',()
   }
 });
 
-test('the hips lead the slash and the chest turns through contact while the gaze stays forward',()=>{
+test('the rising cut leads from the hips and keeps the gaze forward',()=>{
   const hips=new Bone(),spine=new Bone(),chest=new Bone(),head=new Bone();
   hips.add(spine);spine.add(chest);chest.add(head);
-  const m=duel.moves[0].heavy,impact=m.wind+1;
-  const sample=t=>swordSample({key:'heavy',m,t},.07);
-  const coil=sample(Math.round(.48*impact)),drive=sample(Math.round(.74*impact));
-  const hit=sample(impact),finish=sample(impact+7);
+  const m=duel.moves[0].light,impact=m.wind+1;
+  const sample=t=>swordSample({key:'light',follow:1,m,t},.07);
+  const coil=sample(4),drive=sample(7);
+  const hit=sample(impact),finish=sample(impact+5);
   const progress=i=>(drive[i]-coil[i])/(hit[i]-coil[i]);
   assert(progress(7)>progress(8));
   assert(finish[8]>hit[8]+.35);
@@ -587,5 +587,53 @@ test('the hilt stays fixed in the palm with a bounded wrist throughout the cut',
     if(!t){palm.copy(grip);local.copy(q);}
     assert(palm.distanceTo(grip)<1e-6);
     assert(local.angleTo(q)<1e-6);
+  }
+});
+
+test('the spinning slash turns once, spots the opponent before contact and unwinds to guard',()=>{
+  const m=duel.moves[0].heavy;
+  const hips=new Bone(),spine=new Bone(),chest=new Bone(),head=new Bone();
+  hips.add(spine);spine.add(chest);chest.add(head);
+  const look=joint=>new Vector3(0,0,1).applyQuaternion(joint.getWorldQuaternion(new Quaternion()));
+  for(const cutImpact of [m.wind+1,m.wind+m.active]){
+    let previous,total=0;
+    for(let t=0;t<=m.total;t++){
+      const a={key:'heavy',m,t,cutImpact},spin=spinSample(a),pose=swordSample(a,.07);
+      hips.rotation.y=1.02+pose[7]-spin.hips;
+      spine.rotation.set(.21,-.23,0);
+      chest.rotation.set(.15,.2,.05);
+      head.rotation.set(.1,.3,0);
+      turnIntoCut(spine,chest,head,pose[8],spin);
+      const gaze=look(head),torso=look(chest);
+      const yaw=Math.atan2(gaze.x,gaze.z);
+      if(previous!==undefined){
+        const delta=Math.atan2(Math.sin(yaw-previous),Math.cos(yaw-previous));
+        assert(Math.abs(delta)<.52);
+        total+=delta;
+      }
+      previous=yaw;
+      assert(gaze.angleTo(torso)<1.26);
+      if(t===cutImpact-2)assert(gaze.x>.92&&torso.z<-.75);
+      if(t===cutImpact)assert(gaze.x>.95&&torso.z<-.65);
+    }
+    assert(Math.abs(total+2*Math.PI)<1e-6);
+  }
+});
+
+test('the spinning blade crosses behind Nari and keeps its projected reach during recovery',()=>{
+  const m=duel.moves[0].heavy,hit=m.wind+1;
+  for(const yaw of [.2,.9,1.31]){
+    const tip=t=>{
+      const a={key:'heavy',m,t};
+      const [bearing,tilt]=spinEdge(spinSample(a),yaw,swordSample(a,.07)[4]);
+      return new Vector3(Math.cos(bearing)*Math.cos(tilt),Math.sin(tilt),-Math.sin(bearing)*Math.cos(tilt));
+    };
+    const windup=Array.from({length:hit},(_,t)=>tip(t).x);
+    assert(Math.min(...windup)<-.9);
+    assert(tip(hit).z<0&&tip(m.total).z>0);
+    for(let t=hit;t<=m.total;t++){
+      assert(tip(t).x<=Math.cos(yaw)+1e-6);
+      assert(tip(t).angleTo(tip(t-1))<.45);
+    }
   }
 });

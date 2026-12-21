@@ -55,17 +55,62 @@ export function swordSample(a,guard){
   // A cancel starts at the actual outgoing pose, even on late input.
   const start=a.previousCut&&t<=impact?swordSample(a.previousCut,guard):idle;
   const frames=[start,...cut,idle];
+  return sample(frames,times,t,true);
+}
+
+function sample(frames,times,t,lead=false){
+  const last=times.length-2;
   let i=0;
-  while(i<4&&t>times[i+1])i++;
+  while(i<last&&t>times[i+1])i++;
   const span=times[i+1]-times[i],phase=(t-times[i])/span;
   return frames[i].map((x,k)=>{
     // The hips start unwinding before the shoulders, then settle beneath
     // them. Warp only the drive phase and leave both endpoint speeds intact.
-    const u=k===7&&i===1?phase+2.4*phase**2*(1-phase)**2:phase;
+    const u=lead&&k===7&&i===1?phase+2.4*phase**2*(1-phase)**2:phase;
     const slope=j=>(frames[j+1][k]-frames[j][k])/(times[j+1]-times[j]);
     const v=slope(i);
     const entry=i?tangent(slope(i-1),v):0;
-    const exit=i<4?tangent(v,slope(i+1)):0;
+    const exit=i<last?tangent(v,slope(i+1)):0;
     return x+span*u*(v*u*(3-2*u)+(1-u)*(entry*(1-u)-exit*u));
   });
+}
+
+// Additional clockwise travel in degrees, kept unwrapped across the rear view.
+// Hips, shoulders, gaze, blade. The eyes find the target before the arm opens.
+// The last column is the blade's own arc from ready through the backhand.
+const spinFrames=[
+  [0,0,0,0],
+  [33,21,67,24],
+  [149,123,199,114],
+  [263,238,314,205],
+  [332,310,356,270],
+  [365,378,360,314],
+  [371,392,360,360],
+  [360,360,360,360]
+];
+const spinTimes=[0,.24,.5,.76,1,1.2,1.46,2];
+export function spinSample(a){
+  const hit=a.cutImpact??a.m.wind+1;
+  const u=a.t<=hit?a.t/hit:1+(a.t-hit)/(a.m.total-hit);
+  const [hips,chest,gaze,blade]=sample(spinFrames,spinTimes,u).map(d=>d*Math.PI/180);
+  return {hips,chest,gaze,blade,u};
+}
+
+// Sweep from the far side of the cut into a high guard. Orbit about the
+// attack axis after contact so the tip never gains reach on the way back.
+export function spinEdge(spin,yaw,angle){
+  const {PI,sin,cos,atan2}=Math;
+  if(spin.u<=1){
+    const u=Math.max(0,(spin.u-.66)/.34);
+    const start=-yaw-spin.blade;
+    const stop=yaw-2*PI;
+    const bearing=start+(stop-start)*u*u*(3-2*u);
+    return [Math.max(bearing,stop),angle];
+  }
+  const through=Math.min(1,(spin.u-1)/.47);
+  const x=cos(yaw)*cos(angle),z=sin(yaw)*cos(angle);
+  const start=atan2(sin(angle),z);
+  const arc=start+(PI-2*start)*through;
+  const radius=Math.sqrt(1-x*x);
+  return [atan2(radius*cos(arc),x),Math.asin(radius*sin(arc))];
 }

@@ -18,7 +18,7 @@ function selection(ui,ctx,images,layer,tools){
     rig.fight({id,face:i?-1:1,walk:0,stride:0},x,929,820,time,false,false,true);
   });
   rig.render();
-  ctx.drawImage(layer,0,0);
+  ctx.drawImage(layer,0,0,1280,720);
   fade(493,290,'#080b18');fade(493,350,'#080b18');
   ctx.fillStyle='#080b18';ctx.fillRect(0,493,1280,227);
   text('ARC',620,43,41,'#fff6e7','right',true,.17);

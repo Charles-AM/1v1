@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {swordSample,restingReach} from './sword.mjs';
+import {swordSample,restingReach,spinSample,spinEdge} from './sword.mjs';
 import {seatJian,turnIntoCut,wrapFingers} from './jian.mjs';
 import {makeWeapon} from './weapons.mjs';
 import {fitStrike} from './contact.mjs';
@@ -9,6 +9,20 @@ import {miroMotion,swordMotion} from './motion.mjs';
 const {sin,cos,PI,min,max}=Math;
 const mix=(a,b,t)=>a+(b-a)*t;
 const ease=t=>{t=min(1,max(0,t));return t*t*(3-2*t);};
+// A thin grazing highlight separates hair, sleeves and boots from the stage.
+// Compress highlights so bright cloth keeps its folds under the key light.
+function fighterLight(shader){
+  shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+    float edge = 1.0 - abs(normal.z);
+    float rim = edge*edge * (0.24 + 0.76*smoothstep(-0.35,0.6,normal.y));
+    float lightFabric = smoothstep(0.18,0.64,dot(diffuseColor.rgb,vec3(0.21,0.72,0.07)));
+    outgoingLight += vec3(0.14,0.17,0.23) * rim * (1.0-lightFabric);
+    outgoingLight *= 1.0 - 0.55 * lightFabric * smoothstep(0.35,0.91,edge);
+    vec3 bright = max(outgoingLight - 0.68, vec3(0.0));
+    outgoingLight -= bright * (bright / (bright + 0.32));
+    #include <opaque_fragment>
+  `);
+}
 function fighter(gltf,id,clip){
   const body=gltf.scene,group=new T.Group(),bones={};
   group.add(body);
@@ -17,7 +31,13 @@ function fighter(gltf,id,clip){
     if(!m.isMesh)return;
     m.frustumCulled=false;
     const mat=m.material;
-    mat.roughness=.87;
+    mat.roughness=/HAIR/.test(mat.name)?.64:.82;
+    if(mat.map){
+      mat.map.minFilter=T.LinearMipmapLinearFilter;
+      mat.map.generateMipmaps=true;
+      mat.map.anisotropy=4;
+    }
+    if(!/Eye|Brow|Mouth/.test(mat.name))mat.onBeforeCompile=fighterLight;
     if(mat.transparent){mat.depthWrite=false;mat.alphaTest=.05;}
     if(mat.name.includes('Highlight'))m.renderOrder=3;
     if(mat.name.includes('Brow')||mat.name.includes('Eyeline'))m.renderOrder=2;
@@ -126,6 +146,7 @@ function fighter(gltf,id,clip){
     const close=rival?ease((225-rival.distance)/75):0;
     const guardAngle=guard?1.33:.07+.02*close;
     const cut=id===0&&a?swordSample(a,guardAngle):null;
+    const spin=cut&&kind==='heavy'?spinSample(a):null;
     const strike=cut?cut[1]:release*(1-recover),load=cut?cut[0]:wind*(1-release);
     const kick=!!a?.kickGap;
     // Chamber, extend and re-chamber before lowering the foot. Keep the thigh
@@ -135,7 +156,7 @@ function fighter(gltf,id,clip){
     const jab=kind==='light'&&a.follow%2===0&&id!==0&&id!==3&&!lunging&&form!=='riposte';
     const low=id===3?.18:0,duck=ease(p.duck||0);
     const twist=kick?.18:jab?-.28:.64;
-    body.rotation.set(0,portrait?.39:1.02,0,'ZXY');
+    body.rotation.set(0,portrait?.39:1.02-(spin?.hips??0),0,'ZXY');
     body.position.set(0,0,0);
     if(weapon)weapon.scale.setScalar(1);
     if(p.roll&&!ko&&!won){
@@ -280,6 +301,14 @@ function fighter(gltf,id,clip){
         knee=mix(knee,front?1.23:.23,drive);
         if(!front){knee+=.53*retreat;lift+=.19*retreat;}
       }
+      if(spin&&!air){
+        // Draw the stance in around the pivot. Lift the trailing heel and
+        // open back out just before the blade meets the opponent.
+        const tuck=ease(spin.u/.45)*(1-ease((spin.u-.55)/.43));
+        lift=mix(lift,front?.32:.59,tuck);
+        knee=mix(knee,front?.56:1.48,tuck);
+        spreadLeg*=1-.62*tuck;
+      }
       if((ultimate||skill)&&!kick){
         lift=mix(lift,front?1.38:.68,gather);
         knee=mix(knee,1.92,gather);
@@ -295,7 +324,7 @@ function fighter(gltf,id,clip){
     }
     if(cut&&!portrait&&!ko&&!won&&!p.stun){
       sword?.apply(a);
-      turnIntoCut(spine,bone('UpperChest')||chest,head,cut[8]);
+      turnIntoCut(spine,bone('UpperChest')||chest,head,cut[8],spin);
     }
     if(motion){
       const weight=motion.apply(p,t,ko,won,portrait);
@@ -328,8 +357,12 @@ function fighter(gltf,id,clip){
         // Leave enough blade between the guard and target on a crowded swing.
         const {arm,elbow,hand}=arms[1];
         const blocked=a.blocked??rival.guarding;
-        const room=rival.distance-(blocked?40:18);
-        const reach=max(36,room-93,min(61,room-49));
+        const room=(spin?min(rival.distance,rival.contact??rival.distance):rival.distance)-(blocked?40:18);
+        let reach=max(36,room-93,min(61,room-49));
+        if(spin){
+          const retract=ease((spin.u-.72)/.28)*(1-ease((spin.u-1.32)/.32));
+          reach=mix(reach,max(57,room-119),retract);
+        }
         const blend=(a.follow?1:ease(a.t/5))*ease((a.m.total-a.t)/7);
         fitStrike(arm,elbow,hand,reach*height/heightPx,false,blend);
       }
@@ -356,7 +389,8 @@ function fighter(gltf,id,clip){
         for(let pass=0;pass<2;pass++){
           const length=min(available*.99,room-weapon.position.x*scale);
           const yaw=Math.acos(max(.23,min(.99,length/available-(1-extension)*.86)));
-          weapon.rotation.set(cut?cut[5]:.08,-yaw,angle,'YZX');
+          const [bearing,tilt]=spin?spinEdge(spin,yaw,angle):[-yaw,angle];
+          weapon.rotation.set(cut?cut[5]:.08,bearing,tilt,'YZX');
           seatJian(hand,weapon);
         }
       }else{
@@ -403,10 +437,10 @@ window.loadFighters=async canvas=>{
   const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'});
   const scene=new T.Scene(), camera=new T.OrthographicCamera(0,1280,720,0,1,5000);
   camera.position.z=2300;
-  const sky=new T.HemisphereLight(0xfff8f4,0xe9d2f9,1.87);
-  const key=new T.DirectionalLight(0xffebd2,1.64);
-  key.position.set(4,7,6);
-  const rim=new T.DirectionalLight(0xffcfac,2.3);
+  const sky=new T.HemisphereLight(0xfff8f4,0xe9d2f9,1.68);
+  const key=new T.DirectionalLight(0xffebd2,2.15);
+  key.position.set(3,6,7);
+  const rim=new T.DirectionalLight(0xffcfac,2.65);
   rim.position.set(-3,5,-5);
   scene.add(sky,key,rim);
   const faces=[],models=[],loader=new GLTFLoader();

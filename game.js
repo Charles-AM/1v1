@@ -5,7 +5,12 @@
   const ui={screen:'menu',hero:0,opponent:1,slot:0,mode:'cpu',level:1,hover:null,muted:false,time:0,
     shake:0,game:null,touch,sparks:[]};
   const layer=document.createElement('canvas');
-  layer.width=1280;layer.height=720;
+  // Keep logical combat coordinates fixed. Match high-density screens up
+  // to 1080p on desktop, with a smaller GPU budget for touch devices.
+  const displayWidth=$('arena').getBoundingClientRect().width*(window.devicePixelRatio||1);
+  const density=window.loadFighters?Math.max(1,Math.min(touch?1.125:1.5,Math.ceil(displayWidth/160)/8)):1;
+  layer.width=$('arena').width=1280*density;
+  layer.height=$('arena').height=720*density;
   const images={rivals:$('rivals')};
   for(const stage of arenas)images[stage.id]=$(stage.id);
   ui.stage=arenas[0];
