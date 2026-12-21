@@ -194,14 +194,13 @@ test('all arena choices render in both editions and cover the playfield on deskt
       assert(picks.some(p=>p.id==='stage-'+stage.id && p.label.includes(stage.name)));
       ui.screen='fight';paints.length=0;draw(ui);
       if(full)assert.equal(lighting,stage);
-      const strips=paints.filter(args=>args[0]===images[stage.id]);
-      let edge=0;
-      for(const args of strips){
-        const [x,y,w,h]=args.slice(-4);
-        assert(x<=0 && x+w>=1280 && y<=edge);
-        edge=y+h;
-      }
-      assert(edge>=720);
+      const plates=paints.filter(args=>args[0]===images[stage.id]);
+      assert.equal(plates.length,1);
+      const [,x,y,w,h]=plates[0];
+      assert(x<=0&&x+w>=1280&&y<=0&&y+h>=720);
+      assert.equal(w/h,16/9);
+      const floorDepth=(touch?548:581)-(y+.75*h);
+      assert(floorDepth>=32&&floorDepth<=80);
     }
   }
 });

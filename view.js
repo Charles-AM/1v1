@@ -1,8 +1,8 @@
 'use strict';
 const arenas=[
-  {id:'terrace',name:'Sunset Terrace',sky:0xfff8f4,bounce:0xe9d2f9,key:0xffebd2,rim:0xffcfac},
-  {id:'summit',name:'Frostfang Ridge',sky:0xe4f3ff,bounce:0xc0d8ff,key:0xfff9ed,rim:0x93e4ff},
-  {id:'siege',name:'Wardrum Gate',sky:0xffe5e0,bounce:0xffb196,key:0xffe3ca,rim:0xff7129}
+  {id:'terrace',name:'Sunset Terrace',sky:0xfff5ec,bounce:0xd3c4ba,key:0xffebd8,rim:0xffbf87},
+  {id:'summit',name:'Frostfang Ridge',sky:0xe0edf9,bounce:0xb0c2d2,key:0xeaf3ff,rim:0xc3deff},
+  {id:'siege',name:'Wardrum Gate',sky:0xf1e3dc,bounce:0xc09986,key:0xffdebf,rim:0xff984d}
 ];
 function createView(canvas,layer,images){
   const ctx=canvas.getContext('2d'), mesh=window.loadFighters?null:Mesh.renderer(layer);
@@ -45,7 +45,7 @@ function createView(canvas,layer,images){
       const x=((i*331+t*(.4+i%3)*.42)%1390)-50;
       const y=((i*109+t*.65)%740)-20+sin(t*.025+i*37)*17;
       ctx.save();ctx.translate(x,y);ctx.rotate(t*.04+i);
-      ctx.fillStyle=i%2?'#ff7879bd':'#ffe1b8ab';
+      ctx.fillStyle=i%2?'#b963629c':'#f6d8bd8c';
       ctx.beginPath();ctx.ellipse(0,0,1.3+i%3,1+Math.abs(sin(t*.05+i))*1.4,0,0,PI*2);
       ctx.fill();ctx.restore();
     }
@@ -59,18 +59,18 @@ function createView(canvas,layer,images){
     const stage=ui.stage||arenas[0];
     function weather(t){
       if(ui.reduced)return;
-      if(stage.id==='terrace')return petals(t,43);
+      if(stage.id==='terrace')return petals(t,24);
       const snow=stage.id==='summit';
       ctx.save();
-      for(let i=0;i<84;i++){
+      for(let i=0;i<(snow?62:39);i++){
         const speed=.55+(i%7)*.19;
         const u=((i*173+t*speed)%740)/740;
         const x=(i*331+t*speed*(snow?2.4:.47))%1390-55+sin(i*29+t*.027)*18;
         const y=snow?u*740-15:687-u*645;
         ctx.globalAlpha=sin(PI*u)*(.52+.4*cos(i+t*.044));
-        ctx.fillStyle=snow?'#f5fdff':i%3?'#ffbf4f':'#ff6a26';
+        ctx.fillStyle=snow?'#eff5fa':i%3?'#efae65':'#df793d';
         ctx.beginPath();
-        ctx.ellipse(x,y,speed*(snow?2.8:2.4),speed,snow?.39:-1.06,0,PI*2);
+        ctx.ellipse(x,y,speed*(snow?2.2:1.9),speed,snow?.39:-1.06,0,PI*2);
         ctx.fill();
       }
       ctx.restore();
@@ -158,22 +158,16 @@ function createView(canvas,layer,images){
       const camY=ground+shake*.5;
       const art=film&&ultimateArt(ctx,film,{path,text,roster,sx,camY,zoom,shake,touch});
       const background=images[stage.id];
-      const left=-60+origin+shake;
+      // Each 2D plate has its floor at 75% height. Crop uniformly and
+      // reserve a little extra paving below the fighters for touch controls.
+      const width=touch?1504:1408,height=width*9/16;
+      const margin=(width-W)/2;
+      const left=-margin+Duel.clamp(origin+shake,-margin,margin);
       ctx.save();
       ctx.translate(640,ground);
       ctx.scale(1+push*.077,1+push*.077);
       ctx.translate(-640,-ground);
-      if(stage.id==='terrace'){
-        ctx.drawImage(background,left,touch?-56:-28,1400,touch?786:767);
-      }else{
-        // Extend the sky behind the HUD so the peaks and eclipse stay in view.
-        const top=touch?48:78,x=-24+origin*.38+shake,w=1328;
-        const {naturalWidth:sw,naturalHeight:sh}=background;
-        const split=Math.round(sh*.27),skyHeight=Math.round(w*split/sw);
-        ctx.drawImage(background,0,0,sw,12,x,0,w,top);
-        ctx.drawImage(background,0,0,sw,split,x,top,w,skyHeight);
-        ctx.drawImage(background,0,split,sw,sh-split,x,top+skyHeight,w,H-top-skyHeight);
-      }
+      ctx.drawImage(background,left,H-height+4,width,height);
       ctx.restore();
       if(push){
         ctx.fillStyle='rgba(12,17,34,'+(.17*push)+')';

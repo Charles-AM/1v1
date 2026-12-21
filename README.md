@@ -10,7 +10,7 @@ Open `index.html` in a browser with the art folder and scripts beside it. Or run
 
 Click a fighter portrait, choose a mode, and start. The CPU difficulty button cycles between Easy, Normal and Hard. Local 2P requires a shared keyboard. In Training, the dummy recovers after a combo and you have unlimited focus. Touch devices have an on-screen pad for Player 1. Landscape is recommended.
 
-Choose an arena on fighter select in either edition. Sunset Terrace has drifting petals, Frostfang Ridge has blowing snow, and Wardrum Gate has rising embers under an eclipse. The 3D edition also changes the lighting on the fighters. Every stage uses the same combat rules. Rematches keep the current arena. The browser remembers the last selection when local storage is available.
+Choose an arena on fighter select in either edition. Sunset Terrace has drifting petals, Frostfang Ridge has blowing snow, and Wardrum Gate has rising embers and a smoke-covered fortress at dusk. The 3D edition also changes the lighting on the fighters. Every stage uses the same combat rules. Rematches keep the current arena. The browser remembers the last selection when local storage is available.
 
 | Action | Player 1 | Player 2 |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ Run `node --test combat.test.js` from the repository root with Node 20 or newer.
 | music.js | Offline Web Audio score for selection, three arenas and match results. The note toggles music, the speaker toggles all audio. |
 | game.js | Input, frame clock, synthesized sounds, pause and touch controls |
 
-The fighters are procedural low-poly meshes. Combat uses a single lane with vertical jumping. Collision is tuned by attack range and height rather than per-triangle mesh contact. The arena and versus portraits are original AI-generated illustrations. The game has no online matchmaking.
+The fighters are procedural low-poly meshes. Combat uses a single lane with vertical jumping. Collision is tuned by attack range and height rather than per-triangle mesh contact. The [2D arena backdrops](art/README.md) and versus portraits use original AI-generated art. The game has no online matchmaking.
 
 ### Next 3D pass
 
