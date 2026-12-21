@@ -320,6 +320,17 @@ function createView(canvas,layer,images){
         const x=sx(s.x)+shake,y=camY-s.y*(s.anchored?zoom:1);
         path([[x,y],[x+s.vx*1.8,y-s.vy*1.8]],null,s.color,s.life*.24);
       }
+      if(mode==='practice'&&ui.boxes&&g.zones){
+        ctx.save();
+        const rect=(b,color)=>{
+          const x=sx(b.x)+shake,y=camY-(b.y+b.h)*zoom;
+          ctx.fillStyle=color+'30';ctx.strokeStyle=color;ctx.lineWidth=2;
+          ctx.fillRect(x,y,b.w*zoom,b.h*zoom);ctx.strokeRect(x,y,b.w*zoom,b.h*zoom);
+        };
+        for(const z of g.zones)for(const b of z.hurt)rect(b,'#65dcff');
+        for(const z of g.zones)if(z.strike)rect(z.strike,'#ff624e');
+        ctx.restore();
+      }
       fade(0,176,'#080909fa');fade(0,135,'#151616b8');
       fade(720,mode==='practice'?563:618,'#0b0d0ff7');
       for(const p of g.p){
@@ -400,10 +411,14 @@ function createView(canvas,layer,images){
           text(f.karate&&i===4&&a.face<0?'← ← J':keys,x,656,18,lit?gold:white,'center',false);
           text(label,x,684,13,lit?gold:'#c3c5c6','center',false);
         });
+        if(g.unarmed){
+          const hot=link('boxes',1190,582,64,47,'Show or hide contact boxes');
+          text('H  BOX',1220,609,12,hot||ui.boxes?gold:white,'center',false);
+        }
         const reset=link('reset',1005,630,216,33,'Reset training positions');
-        const drill=link('drill',1005,664,216,35,'Toggle dummy attacks');
+        const drill=link('drill',1005,664,216,35,'Cycle training dummy behavior');
         text('R    RESET',1112,656,15,reset?white:gold,'center',false);
-        text('T    DUMMY  /  '+(g.drill?'ATTACK':'IDLE'),1112,684,15,drill||g.drill?gold:white,'center',false);
+        text('T    DUMMY  /  '+(g.drill==='reply'?'REPLY':g.drill?'ATTACK':'IDLE'),1112,684,15,drill||g.drill?gold:white,'center',false);
       }else if(!touch){
         const guide=mode==='local'?'P1    ← → ↑ ↓   /   J K L U I O               P2    A D W S   /   1 2 3 4 5 6':
           '← →  MOVE     ↑  JUMP     ↓  DUCK     J  LIGHT     K  HEAVY     L  GUARD     U  DASH     I  SKILL     O  ULT';
@@ -478,6 +493,10 @@ function createView(canvas,layer,images){
          'Chain light hits into a finisher. A skill costs 30 focus. An ultimate costs 100.',
          ui.rig?'I   '+roster[hero].skill+'   •   '+roster[hero].special.help:'Nari lunges with Petal Step. Ren attacks from range with Echo Seal.',
          mode==='local'?'First to two rounds wins. Press Esc to pause.':'Solo also supports WASD and numpad 4 / 6 / 8 / 2. Press Esc to pause.'];
+        if(ui.rig&&[hero,ui.opponent].every(i=>roster[i]?.lotus||roster[i]?.karate)){
+          help[2]='Guard mids standing. Duck high strikes. Hold Down + Guard to block a sweep.';
+          help[3]='↓ ↘ → + J toward your rival or I for a skill. Training uses H for boxes and T for drills.';
+        }
         help.forEach((s,i)=>text(s,640,421+i*35,20,white,'center',false,0,918));
         button('back','BACK',493,566,294,64,true);
       }else{

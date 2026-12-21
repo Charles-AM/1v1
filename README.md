@@ -96,6 +96,23 @@ Each 3D fighter starts Training within striking range, with unlimited Focus. On 
 
 Unarmed strikes use a two-joint adjustment for close contact. The hand or foot stops at the near side of the opponent or their guard. The simulation uses attack windows, distance and height for damage. Weapons and ranged effects use their own reach.
 
+### Hand-to-hand playtest
+
+The 3D edition opens on Miro versus Yuzo. Only this pairing uses the new guard rules, in either order. The rest of the roster stays selectable.
+
+- High attacks such as the jab, palm and crescent pass above a crouch. Guard while standing against a front kick or other mid strike. Hold Down with Guard against a sweep. Allow three ticks to get low.
+- A timed guard in the correct stance deflects the attack and restores up to 16 guard points. A regular block absorbs pressure. If the guard breaks, the defender staggers for 44 ticks.
+- Training starts with an idle partner. Press T once for periodic attacks, twice for Reply and again for idle. Reply holds a standing guard and tries a light strike as soon as the block ends. R resets positions and keeps the drill.
+- Start as Miro, tap J, then hold L. Look for −2F on block. Yuzo moves two frames earlier, but Miro has time to defend. Reset and repeat with K. The front kick leaves him at −13F on early contact and her palm reaches him during recovery. Later contact or wider spacing changes the outcome.
+- A hit during recovery from a block or a miss earns three extra ticks of hit stun and a PUNISH notice. A strike during startup still earns COUNTER.
+- Tap I during hit pause after Miro’s front kick or Yuzo’s crescent kick. With 30 Focus and a clean opening hit, the fighter can interrupt recovery with Iron Rush or Rising Heel. A blocked or missed kick has no such shortcut.
+- For a directional skill, roll Down through Down-forward to Forward and press Light. Mirror the direction when facing left. The command lasts 15 simulation ticks with up to three ticks of button leniency at the end. The I shortcut still works.
+- Press H in Training to see the active strike in red and vulnerable regions in blue. When a kick misses, the leg remains exposed briefly. The overlay uses simulation coordinates, so use it to check animation alignment at different zoom levels.
+
+The simulation runs at 60 ticks per second. The displayed difference excludes the shared impact pause. The training readout measures timing, while each strike still has to reach the target.
+
+Design references include [Neon Fist](https://github.com/developerrutu/neon-fist) for frame-based hit detection, motion commands and special cancels, and [Fray](https://github.com/Pyxus/fray) for managing inputs and combat states. The implementation uses Arc Clash’s own moves, timing and code.
+
 ### Jizo in Training
 
 | Input | Technique | Effect |

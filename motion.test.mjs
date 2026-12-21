@@ -949,3 +949,172 @@ test('crystal geometry has finite normals and the mesh pool resets between frame
   draw([]);assert(!m.visible&&!n.visible);
   draw([c]);assert(m.visible&&!n.visible);assert.equal(scene.children.length,2);
 });
+
+function bareHands(id=1,mode='local',random=Math.random){
+  const g=duel.create(mode,id,2,random,5-id);
+  g.phase='fight';g.p[0].x=563;g.p[1].x=717;
+  return g;
+}
+
+test('a quick reply is safe to block after a jab but punishes a close front kick',()=>{
+  for(const key of ['light','heavy']){
+    const g=bareHands(1,'practice'),[p,q]=g.p,events=[];
+    g.drill='reply';
+    for(let t=0;t<64;t++){
+      duel.step(g,t?{guard:true}:{press:key});
+      events.push(...g.events);
+      if(g.events.some(e=>e.type==='block'&&e.side===1)){
+        assert.equal(p.notice,key==='light'?'ON BLOCK  -2F':'ON BLOCK  -13F');
+        assert.equal(q.blockStun,key==='light'?16:13);
+      }
+    }
+    assert.equal(events.filter(e=>e.type==='block').length,key==='light'?2:1);
+    assert.equal(events.filter(e=>e.punish).length,key==='light'?0:1);
+    assert.equal(p.hp,key==='light'?1000:954);
+  }
+});
+test('spacing keeps the high crescent outside a jab even when negative on block',()=>{
+  const g=bareHands(4,'practice'),events=[];
+  g.drill='reply';
+  for(let i=0;i<68;i++){
+    duel.step(g,i?{}:{press:'heavy'});
+    events.push(...g.events);
+    assert.notEqual(g.p[1].attack?.form,'intercept');
+  }
+  assert(events.some(e=>e.type==='swing'&&e.side===1));
+  assert(events.some(e=>e.type==='block'));
+  assert(!events.some(e=>e.type==='hit'));
+});
+test('sweep beats standing guard, front kick beats low guard, crouching slips a jab',()=>{
+  for(const [key,sweep,duck,outcome] of [
+    ['heavy',true,false,'hit'],['heavy',true,true,'block'],
+    ['heavy',false,false,'block'],['heavy',false,true,'hit'],['light',false,true,'miss']
+  ]){
+    const g=bareHands(),events=[];
+    for(let i=0;i<34;i++){
+      duel.step(g,i?{}:{press:key,duck:sweep},{guard:true,duck});
+      events.push(...g.events);
+    }
+    assert.equal(events.find(e=>['hit','block','parry'].includes(e.type))?.type??'miss',outcome);
+  }
+});
+test('block pressure holds through shared pause and buffers only late responses',()=>{
+  for(const late of [false,true]){
+    const g=bareHands(),q=g.p[1];
+    for(let i=0;i<=7;i++)duel.step(g,i?{}:{press:'light'},{guard:true});
+    assert.equal(q.blockStun,16);
+    while(g.freeze)duel.step(g);
+    assert.equal(q.blockStun,16);
+    for(let i=0;i<16;i++){
+      duel.step(g,{},i===(late?13:0)?{press:'light'}:{left:true});
+      assert(q.guarding&&!q.attack&&!q.walk);
+    }
+    duel.step(g);
+    assert.equal(!!q.attack,late);
+  }
+});
+test('a deflection restores guard, a guard break leaves no block stun',()=>{
+  for(const timed of [false,true]){
+    const g=bareHands(),[p,q]=g.p;q.guard=30;
+    for(let i=0;i<=16;i++)duel.step(g,i?{}:{press:'heavy'},{guard:!timed||i>=14});
+    assert.equal(q.blockStun,0);
+    if(timed){
+      assert(q.guard>=46&&q.brace.parry&&q.hp===1000&&p.stun===18);
+    }else assert(q.hp<1000&&q.stun===44&&q.notice==='GUARD BREAK');
+  }
+});
+test('hard CPU recognizes unsafe blocks and close misses but respects spacing',()=>{
+  for(const gap of [154,450]){
+    const g=bareHands(1,'cpu',()=>0),[p,q]=g.p;q.x=p.x+gap;
+    g.brain.wait=80;g.brain.input={guard:true};
+    let punished=false;
+    for(let i=0;i<65;i++){
+      duel.step(g,i?{}:{press:'heavy'});
+      punished||=g.events.some(e=>e.punish);
+    }
+    assert.equal(punished,gap===154);
+  }
+  const g=bareHands(4,'cpu',()=>0);
+  g.brain.input={duck:true};g.brain.wait=70;
+  // Stand back up and close the small gap after slipping the high kick.
+  for(let i=0;i<22;i++)duel.step(g,i?{}:{press:'heavy'});
+  g.brain.input={left:true};
+  let punish=false;
+  for(let i=0;i<30;i++){duel.step(g);punish||=g.events.some(e=>e.punish);}
+  assert(punish);
+});
+test('support ankle holds through contact on either side and releases after recovery',async()=>{
+  const {supportLock,guardResponse}=await import('./contact.mjs');
+  for(const face of [-1,1]){
+    const lock=supportLock(),m=duel.moves[1].heavy;
+    const p={unarmed:true,face,x:610,attack:{kickGap:184,m,t:m.wind}};
+    assert.equal(lock(p,42),0);
+    p.attack.t++;p.x+=face*3;
+    assert.equal(lock(p,45),-6);
+    assert.equal(lock(p,45),-6);
+    p.attack.t=m.total;assert.equal(Math.abs(lock(p,45)),0);
+    p.attack=null;p.brace={tick:20,level:'low',parry:false};p.guarding=true;
+    assert.equal(guardResponse(p,22).force,1);
+    assert(guardResponse(p,22).low);
+    assert.equal(guardResponse(p,32),null);
+  }
+});
+
+test('quarter circle follows facing, including hit pause, and rejects stale or incomplete motions',()=>{
+  for(const face of [1,-1])for(const id of [1,4])for(const mode of ['ok','stale','short','hitstop']){
+    const g=bareHands(id),p=g.p[0],q=g.p[1];
+    p.x=640;p.face=face;q.face=-face;q.x=640+face*245;
+    const toward=face===1?{right:true}:{left:true};
+    if(mode==='hitstop')g.freeze=3;
+    duel.step(g,{duck:true});
+    if(mode!=='short')duel.step(g,{duck:true,...toward});
+    if(mode==='stale')for(let i=0;i<18;i++)duel.step(g);
+    duel.step(g,{...toward,press:'light'});duel.step(g);
+    assert.equal(p.attack.key,mode==='ok'||mode==='hitstop'?'skill':'light');
+  }
+});
+test('a clean opening kick cancels into a skill once, with no cancel on miss, block or low focus',()=>{
+  for(const id of [1,4])for(const mode of ['hit','block','miss','low']){
+    const g=bareHands(id),p=g.p[0],q=g.p[1],events=[];
+    if(mode==='miss')q.x+=220;
+    for(let i=0;i<75;i++){
+      // A heavy awards Focus on contact. Set the low case after that grant.
+      if(mode==='low'&&i===17)p.meter=0;
+      const before=p.meter;
+      duel.step(g,i===0?{press:'heavy'}:i===17?{press:'skill'}:{},{guard:mode==='block'});
+      if(g.events.some(e=>e.type==='charge'))assert(Math.abs(p.meter-(before+.055-30))<1e-6);
+      events.push(...g.events);
+    }
+    assert.equal(events.filter(e=>e.type==='charge').length,mode==='hit'?1:0);
+    assert.equal(events.filter(e=>e.key==='skill'&&e.type==='hit').length,mode==='hit'?1:0);
+  }
+});
+test('training volumes mirror, freeze on impact and disappear after the active frames',()=>{
+  for(const face of [1,-1]){
+    const g=bareHands(),[p,q]=g.p;
+    p.x=610;p.face=face;q.face=-face;q.x=610+face*154;
+    for(let i=0;i<7;i++){
+      duel.step(g,i?{}:{press:'light'});
+      assert.equal(g.zones[0].strike,null);
+    }
+    duel.step(g);
+    const boxes=g.zones;
+    assert(boxes[0].strike&&g.freeze);
+    assert.equal(boxes[0].strike.x+(face===1?boxes[0].strike.w:0),p.x+face*125);
+    while(g.freeze){duel.step(g);assert.equal(g.zones,boxes);}
+    duel.step(g);assert.equal(g.zones[0].strike,null);
+    assert.equal(g.zones[1].hurt.length,3);
+  }
+});
+test('only a still extended limb is vulnerable to a reply outside body range',()=>{
+  for(const delay of [0,15]){
+    const g=bareHands(),[p,q]=g.p;
+    q.x=p.x+199;
+    // Place a missed mid kick into recovery on the first active palm tick.
+    p.attack={key:'heavy',form:'front',level:'mid',m:duel.moves[1].heavy,t:22+delay,used:false,follow:0};
+    q.attack={key:'light',form:'palm',level:'high',m:duel.moves[4].light,t:7,used:false,follow:0};
+    duel.step(g);
+    assert.equal(g.zones[0].hurt.length,delay?3:4);
+    assert.equal(g.events.some(e=>e.punish),!delay);
+  }
+});

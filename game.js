@@ -181,7 +181,10 @@
       ui.game=Duel.create(ui.mode,ui.hero,ui.level,Math.random,ui.opponent);
       ui.sparks=[];ui.shake=0;change('fight');
     }else if(id==='drill'){
-      ui.game.drill=!ui.game.drill;
+      const g=ui.game;
+      g.drill=g.unarmed&&g.drill===true?'reply':!g.drill;
+    }else if(id==='boxes'){
+      ui.boxes=!ui.boxes;
     }else if(id==='reset'){
       const drill=ui.game.drill;
       activate('restart');
@@ -239,6 +242,10 @@
         const action={menu:'play',over:'play',pause:'resume',guide:'back'}[ui.screen];
         if(action)activate(action);
       }
+      return;
+    }
+    if(ui.mode==='practice'&&ui.game.unarmed&&ev.code==='KeyH'){
+      if(!ev.repeat)activate('boxes');
       return;
     }
     if(ui.mode==='practice'&&Duel.fighters[ui.hero].training&&['KeyR','KeyT'].includes(ev.code)){
@@ -302,6 +309,7 @@
       $('load').textContent='Preparing five fighters…';
       ui.rig=await window.loadFighters(layer);
       installRoster(Duel);
+      ui.hero=1;ui.opponent=4;
     }
   }
   init().then(()=>{

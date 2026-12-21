@@ -8,7 +8,7 @@ import {outfit} from './costume.mjs';
 import {lotusPose,lotusStance} from './yuzo.mjs';
 import {expression} from './expression.mjs';
 import {footwork,transitions} from './flow.mjs';
-import {fitStrike,plantFoot} from './contact.mjs';
+import {fitStrike,plantFoot,supportLock,guardResponse} from './contact.mjs';
 import {miroMotion,swordMotion} from './motion.mjs';
 
 const {sin,cos,PI,min,max}=Math;
@@ -94,7 +94,7 @@ function fighter(gltf,id,clip){
   const tmp=new T.Vector3(), tip=new T.Vector3();
   const rest=new Map();
   for(const b of Object.values(bones))rest.set(b,b.quaternion.clone());
-  const gait=footwork(id);
+  const gait=footwork(id),lockFoot=supportLock();
   const poseBone=/^J_Bip_.*_(Hips|Spine|Chest|UpperChest|Neck|Head|Shoulder|UpperArm|LowerArm|Hand|UpperLeg|LowerLeg|Foot)$/;
   const blendPose=transitions([body,...Object.values(bones).filter(b=>poseBone.test(b.name))]);
   const unit=height/heightPx;
@@ -472,6 +472,22 @@ function fighter(gltf,id,clip){
       head.rotateY(-impact.twist*.44*flinch);
       head.rotateX((high?-.19:.18)*flinch);
     }
+    const brace=guardResponse(p,t);
+    if(brace&&!ko&&!won){
+      const {force,parry,low}=brace;
+      const intercept=parry?force:0,absorb=parry?0:force;
+      spine.rotateX((low?.14:.04)*force-.11*absorb);
+      chest.rotateY(-.31*intercept+.12*absorb);
+      head.rotateY(.19*intercept);
+      head.rotateX(.08*absorb);
+      for(const {arm,elbow,thigh,shin,foot,s,front} of arms){
+        arm.rotateX((low?.28:-.09)*force-(front?.36:0)*intercept);
+        arm.rotateY(front?.45*intercept:0);
+        elbow.rotateY(-s*(.29*absorb-(front?.32:0)*intercept));
+        const settle=(front?.19:.28)*absorb+.12*intercept;
+        thigh.rotateX(-.5*settle);shin.rotateX(settle);foot.rotateX(-.5*settle);
+      }
+    }
     // Coil low into Iron Rush and drive the rear shoulder through the cross.
     if(skill&&id===1&&motion){
       spine.rotateX(.32*load+.09*strike);
@@ -510,6 +526,11 @@ function fighter(gltf,id,clip){
       const reset=ease((a.t-a.m.wind-a.m.active-a.m.recovery*.24)/(a.m.recovery*.68));
       const room=a.kickGap+((a.blocked??rival.guarding)?20:0)-rival.distance;
       body.position.x=-min(75,max(0,room))*set*(1-reset)*height/heightPx;
+    }
+    if(p.unarmed&&kick&&!air){
+      const support=arms[lotus?1-lotus.leg:0].foot;
+      support.getWorldPosition(tmp);
+      body.position.x+=lockFoot(p,tmp.x/unit)*unit;
     }
     if(weapon){
       if(cut&&rival&&rival.distance>0){

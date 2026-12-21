@@ -20,16 +20,20 @@ const Duel = (() => {
   function player(id,side){
     return {id,side,x:side?852:428,face:side?-1:1,y:0,vy:0,vx:0,walk:0,stride:0,
       hp:1000,trail:1000,meter:35,guard:100,guardDelay:0,guarding:false,parry:0,duck:0,
-      parryDelay:0,stun:0,stunMax:0,dash:0,dashDelay:0,dashDir:1,hit:0,
+      parryDelay:0,blockStun:0,stun:0,stunMax:0,dash:0,dashDelay:0,dashDir:1,hit:0,
       roll:null,rollDelay:0,lastBack:-Infinity,prevDir:0,attack:null,buffer:null,chain:0,combo:0,comboTime:0,notice:'',noticeTime:0};
   }
   function create(mode='cpu',hero=0,level=1,random=Math.random,opponent=hero===0?1:0){
     const game={mode,hero,level,random,opponent,wins:[0,0],round:1,tick:0,events:[]};
+    // The close-combat rules are scoped to the two unarmed styles.
+    game.unarmed=!!(fighters[hero].karate&&fighters[opponent].lotus||
+      fighters[hero].lotus&&fighters[opponent].karate);
     reset(game);
     return game;
   }
   function reset(g){
     g.p=[player(g.hero,0),player(g.opponent,1)];
+    for(const p of g.p)p.unarmed=g.unarmed;
     if(g.mode==='practice'&&fighters[g.hero].training){
       const half=(fighters[g.hero].trainingGap??fighters[g.hero].sword?.light??154)/2;
       g.p[0].x=640-half;g.p[1].x=640+half;
@@ -37,7 +41,7 @@ const Duel = (() => {
     g.phase=g.mode==='practice'?'fight':'intro';
     g.delay=g.phase==='intro'?102:0;
     g.remaining=60*75;
-    g.shots=[];g.fragments=[];
+    g.shots=[];g.fragments=[];g.zones=null;
     g.freeze=0;g.ultimateHit=null;g.closeHit=null;
     g.winner=-1;
     g.events=[];
@@ -48,6 +52,20 @@ const Duel = (() => {
     g.events.push({type,side:p.side,x:p.x,y:p.y,...extra});
   }
   function notice(p,text,n=40){p.notice=text;p.noticeTime=n;}
+  // The first active frame sets the baseline. Later contact leaves the
+  // attacker less recovery to serve. All values exclude the shared pause.
+  function strikeRules(a){
+    const low=a.form==='sweep'||a.form==='shin';
+    const high=a.form==='jab'||a.form==='cross'||a.form==='crescent'||a.form==='palm';
+    const level=low?'low':high?'high':'mid';
+    const minus={jab:2,palm:2,cross:4,shin:5,front:13,crescent:13,fade:6,
+      sweep:16,roundhouse:14,axe:10,uppercut:17,lunge:7,palms:9,flying:8,riposte:8}[a.form]
+      ??(a.key==='ult'?22:12);
+    return {level,blockStun:Math.max(1,a.m.active+a.m.recovery-1-minus)};
+  }
+  function recovering(a){
+    return a&&a.t<a.m.total&&(a.blocked||(!a.used&&a.t>=a.m.wind+a.m.active));
+  }
   function begin(g,p,key,input={},forced){
     const style=fighters[p.id].karate;
     let form=forced;
@@ -80,7 +98,9 @@ const Duel = (() => {
     p.repeat=p.lastMove===key && g.tick-p.lastAttack<115 ? p.repeat+1 : 1;
     p.lastAttack=g.tick;
     p.lastMove=key;
+    p.brace=null;
     p.attack={key,m,t:0,used:false,follow:p.chain,form};
+    if(g.unarmed)Object.assign(p.attack,strikeRules(p.attack));
     if(fighters[p.id].sword){
       // Time the cut for the expected meeting point during a moving attack.
       // Include the fading push from the last hit when chaining at max range.
@@ -159,7 +179,24 @@ const Duel = (() => {
     if(r.t===28)event(g,'land',p);
     if(r.t>=r.total)p.roll=null;
   }
+  // Facing-relative quarter circle. Read direction changes during stop,
+  // but time the command on the duel clock. Never change the caller's input.
+  function command(p,input,tick){
+    if(!p.unarmed)return input;
+    let c=p.command;
+    if(!c||c.face!==p.face||tick-c.start>15)c=p.command={face:p.face,start:tick,step:0};
+    const x=(Number(!!input.right)-Number(!!input.left))*p.face;
+    if(x<0||input.guard||input.press==='jump')c.step=0;
+    else if(input.duck&&!x){c.step=1;c.start=tick;}
+    else if(input.duck&&x===1&&c.step===1)c.step=2;
+    else if(!input.duck&&x===1&&c.step===2){c.step=3;c.end=tick;}
+    if(!input.press)return input;
+    const skill=c.step===3&&tick-c.end<=3&&input.press==='light';
+    c.step=0;
+    return skill?{...input,press:'skill'}:input;
+  }
   function control(g,p,q,input){
+    input=command(p,input,g.tick);
     const dir=(input.right?1:0)-(input.left?1:0);
     p.walk=0;
     for(const key of ['hit','parry','parryDelay','dashDelay','rollDelay','guardDelay','noticeTime','comboTime']){
@@ -179,6 +216,12 @@ const Duel = (() => {
       if(p.y<=0){p.y=0;p.vy=0;event(g,'land',p);}
     }
     if(p.stun>0){p.stun--;p.guarding=false;return;}
+    // Keep the guard up through pressure. Only a late input survives to
+    // the first free frame. Holding guard never refreshes a parry here.
+    if(p.blockStun){
+      p.blockStun--;p.guarding=true;p.parry=0;
+      return;
+    }
     const karate=fighters[p.id].karate;
     if(p.roll){advanceRoll(g,p);return;}
     if(fighters[p.id].stanceGap&&tap&&!p.attack&&!p.dash&&!p.y){
@@ -199,6 +242,12 @@ const Duel = (() => {
     if(p.attack){
       const a=p.attack;
       if(a.t>=a.m.total) p.attack=null;
+      else if(p.unarmed&&a.used&&!a.blocked&&!a.follow&&
+        (a.form==='front'||a.form==='crescent')&&p.buffer?.key==='skill'&&
+        a.t>=a.contactTick+3&&a.t<=a.contactTick+8&&p.meter>=moves[p.id].skill.cost){
+        if(fighters[p.id].lotus)previousLotus=a;
+        p.attack=null;
+      }
       else if(a.used && a.key==='light' && (!karate||a.form==='jab'||a.form==='cross') &&
         a.t>=a.m.wind+5 && !a.blocked && p.buffer &&
         ['light','heavy','skill','ult'].includes(p.buffer.key) && a.follow<2 &&
@@ -276,23 +325,71 @@ const Duel = (() => {
       if(!p.guarding&&!p.parryDelay){p.parry=5;p.parryDelay=34;}
       p.guarding=true;
     }else{
-      p.guarding=false;p.parry=0;
+      p.guarding=false;p.parry=0;p.brace=null;
       if(input.duck&&!p.y)return;
       const dx=dir*fighters[p.id].speed*(p.y ? .82 : 1);
       p.walk=dir*p.face;p.x+=dx;p.stride+=dx*p.face/33;
     }
   }
-  function contacts(p,q){
+  function strikeHeight(p,a){
+    const h={palm:184,shin:65,palms:162,axe:187,crescent:217,fade:136,
+      jab:192,cross:215,uppercut:244,roundhouse:174,sweep:36,front:193,
+      flying:74,lunge:172,riposte:215}[a.form];
+    return a.special?.height??(a.key==='ult'&&fighters[p.id].lotus?174:
+      h??(fighters[p.id].karate?(a.key==='ult'?244:215):145));
+  }
+  // World-space volumes are sampled before resolving either fighter. Training
+  // draws that same sample even when contact interrupts one of the moves.
+  function volumes(p){
+    const a=p.attack,s=p.face;
+    const rect=(start,end,bottom,top)=>({
+      x:p.x+(s>0?start:-end),y:p.y+bottom,w:end-start,h:top-bottom
+    });
+    const top=fighters[p.id].height-p.duck*74;
+    const hurt=[rect(-26,24,5,top*.39),rect(-32,24,top*.39,top-55),
+      rect(-20,24,top-55,top)];
+    let strike=null;
+    if(a&&!a.used&&a.m.active){
+      const age=a.t-a.m.wind;
+      const height=strikeHeight(p,a);
+      const kick=!!a.kickGap;
+      const tip=a.m.reach-24;
+      const radius=a.form==='sweep'?16:kick?23:18;
+      if(age>=0&&age<a.m.active){
+        // High kicks travel on an arc. The opening frame is full reach.
+        const phase=age/Math.max(1,a.m.active-1);
+        const y=height+(a.form==='crescent'?-18:a.form==='uppercut'?25:0)*phase;
+        const end=tip-(a.form==='crescent'||a.form==='roundhouse'?9*phase:0);
+        strike=rect(end-(kick?63:51),end,y-radius,y+radius);
+      }
+      // Part of the extending limb stays vulnerable during early recovery.
+      // A precisely spaced response can punish it without reaching the torso.
+      const left=age-a.m.active,life=kick?11:7;
+      if(left>=0&&left<life&&!p.y){
+        const reach=24+(tip*.67-24)*(1-left/life);
+        hurt.push(rect(20,reach,height-16,height+16));
+      }
+    }
+    return {hurt,strike};
+  }
+  function overlaps(a,b){
+    return a.x<=b.x+b.w&&b.x<=a.x+a.w&&a.y<=b.y+b.h&&b.y<=a.y+a.h;
+  }
+  function contacts(p,q,zones){
     const a=p.attack;
     if(!a || a.m.volley || a.used || a.t<a.m.wind || a.t>=a.m.wind+a.m.active)return false;
     const d=(q.x-p.x)*p.face;
-    if(d < -22 || d>a.m.reach)return false;
+    if(d < -22 || (!zones&&d>a.m.reach))return false;
     if(q.dash>=6 && q.dash<=10)return false;
     if(a.form==='shin'&&q.y-p.y>45)return false;
-    if(q.duck>=.75 && (a.key==='light'&&a.form!=='shin'||a.form==='crescent'))return false;
+    if(q.duck>=.75 && (a.level?a.level==='high':a.key==='light'&&a.form!=='shin'||a.form==='crescent'))return false;
     const evade=q.attack;
     if(evade?.special?.slip&&evade.t>=4&&evade.t<=evade.m.wind&&a.key==='light')return false;
     if(q.roll?.evading&&a.form!=='sweep'&&(a.key==='light'||a.key==='heavy'))return false;
+    if(zones){
+      const strike=zones[p.side].strike;
+      if(!strike||!zones[q.side].hurt.some(box=>overlaps(strike,box)))return false;
+    }
     const height=q.y-p.y;
     if(a.special?.antiAir)return height>=-147&&height<=210;
     if(a.form==='sweep')return q.y<38;
@@ -300,7 +397,7 @@ const Duel = (() => {
     return height<=(a.key==='ult'?220:a.key==='heavy'?161:126) && height>=-147;
   }
   function stagger(p,frames){
-    p.stun=p.stunMax=frames;
+    p.stun=p.stunMax=frames;p.blockStun=0;p.brace=null;
     p.roll=null;p.lastBack=-Infinity;
     p.attack=null;p.dash=0;p.guarding=false;p.buffer=null;p.parry=0;p.duck=0;
   }
@@ -312,37 +409,54 @@ const Duel = (() => {
     a.contactDistance=Math.abs(q.x-p.x);
     a.contactTick=a.t;
     if(a.special)a.contactAge=0;
-    const height={palm:184,shin:65,palms:162,axe:187,crescent:217,fade:136,
-      jab:192,cross:215,uppercut:244,roundhouse:174,sweep:36,front:193,
-      flying:74,lunge:172,riposte:215}[a.form]??(fighters[p.id].karate?(key==='ult'?244:215):145);
-    const y=shot?.height??a.special?.height??(key==='ult'&&fighters[p.id].lotus?174:height);
-    const impact={key,x:shot?.x??q.x-dir*(q.guarding?46:24),
+    const y=shot?.height??strikeHeight(p,a);
+    // A high cover leaves the legs open. A low cover slips highs but
+    // exposes the body. Commit to the stance before the blow arrives.
+    const covered=q.guarding&&(!a.level||(a.level==='low')===(q.duck>=.75));
+    const impact={key,x:shot?.x??(g.unarmed?p.x+dir*Math.min(m.reach-24,a.contactDistance-(covered?46:24)):q.x-dir*(covered?46:24)),
       y:shot?shot.base+y:clamp(p.y+y,q.y+26,q.y+250),projectile:!!shot};
-    if(q.attack?.form==='intercept'&&q.attack.t<q.attack.m.wind&&
+    if(q.attack?.form==='intercept'&&a.level!=='low'&&q.attack.t<q.attack.m.wind&&
        (key==='light'||key==='heavy')&&Math.abs(q.x-p.x)<=170){
       stagger(p,23);
       q.face=p.x>=q.x?1:-1;
       begin(g,q,'light',{},'riposte');
       g.freeze=6;notice(q,'ITTO-KAMI COUNTER');event(g,'parry',q,impact);return;
     }
-    if(q.guarding&&q.parry>0){
+    if(covered&&q.parry>0){
+      if(g.unarmed){
+        q.guard=Math.min(100,q.guard+16);
+        q.brace={tick:g.tick,level:a.level,parry:true};
+        stagger(p,18);p.vx=-p.face*1.4;q.parry=0;
+        q.meter=Math.min(100,q.meter+15);
+        g.freeze=5;notice(q,'DEFLECT',24);event(g,'parry',q,impact);return;
+      }
       if(shot)a.parried=true;
       stagger(p,29);p.vx=-p.face*5;q.parry=0;q.meter=Math.min(100,q.meter+25);
       g.freeze=8;notice(q,'PERFECT PARRY');event(g,'parry',q,impact);return;
     }
-    const blocked=q.guarding;
+    const blocked=covered;
     a.blocked=blocked;
     if(blocked){
       const guardDamage=shot?.guardDamage??a.special?.guardDamage??({light:16,heavy:49,skill:31,ult:65})[key];
       q.guard=Math.max(0,q.guard-guardDamage);
       q.guardDelay=50;q.vx=dir*(intermediate?1:m.push)*.55;
       if(q.guard>0){
+        if(g.unarmed){
+          q.blockStun=a.blockStun;
+          q.brace={tick:g.tick,level:a.level,parry:false};
+          q.vx=dir*Math.min(1.65,m.push*.26);
+          if(g.mode==='practice'){
+            const advantage=q.blockStun-(m.total-a.t-1);
+            notice(p,'ON BLOCK  '+(advantage>0?'+':'')+advantage+'F',48);
+          }
+        }
         q.hp=Math.max(1,q.hp-(key==='light'?0:Math.floor((shot?.damage??m.damage)*.09)));
         g.freeze=3;notice(q,'GUARD',18);event(g,'block',q,impact);return;
       }
     }
     if(a.special)a.landed=true;
     const counter=q.attack && q.attack.t<q.attack.m.wind;
+    const punish=g.unarmed&&!!recovering(q.attack);
     const scaling=key==='light' && p.repeat>3 ? .65 : 1;
     // A volley shares one combo multiplier, even though every shard tests contact.
     if(shot)a.multiplier??=Math.max(.65,1-.08*p.combo);
@@ -363,13 +477,14 @@ const Duel = (() => {
     }
     q.hit=8;
     if(blocked){notice(q,'GUARD BREAK');q.guard=45;a.guardBroken=true;}
+    else if(punish)notice(p,'PUNISH');
     else if(counter)notice(p,'COUNTER');
     p.combo++;p.comboTime=m.stun+9;
     a.totalDamage=(a.totalDamage||0)+damage;
     if(g.mode==='practice'&&!p.side){
       g.lastHit={form:a.form||a.key,damage:a.totalDamage,follow:a.follow,tick:g.tick};
     }
-    stagger(q,a.guardBroken?44:intermediate?m.volley.interval+4:m.stun);
+    stagger(q,a.guardBroken?44:intermediate?m.volley.interval+4:m.stun+(punish?3:0));
     q.reaction=fighters[p.id].karate&&key==='ult'?'uppercut':a.special?.antiAir?'uppercut':
       a.special?.rush?'roundhouse':a.form;
     g.freeze=intermediate?2:key==='ult'?12:key==='light'?4:7;
@@ -385,7 +500,7 @@ const Duel = (() => {
       const force=key==='light'?(a.follow===2?.79:.43):key==='heavy'?1:.89;
       g.closeHit=key==='ult'?null:{age:0,target:q.side,force,high:y>=211,twist:a.follow===1?-1:1};
     }
-    event(g,'hit',p,{...impact,damage});
+    event(g,'hit',p,{...impact,damage,punish});
   }
   // Resolve released shots independently of the caster. Interrupting a cast
   // cancels the remaining launches, but a shard already in flight keeps going.
@@ -430,6 +545,25 @@ const Duel = (() => {
     const d=Math.abs(p.x-q.x), sign=Math.sign(q.x-p.x);
     const towards={left:sign<0,right:sign>0}, away={left:sign>0,right:sign<0};
     if(b.rest>0)b.rest--;
+    if(g.unarmed){
+      if(p.blockStun)return {guard:true,duck:p.duck>=.75};
+      // Recognize a committed miss or a blocked unsafe move once. Never
+      // read future inputs or attempt a jab from outside its travel range.
+      const a=q.attack,light=moves[p.id].light;
+      if(!p.attack&&!p.stun&&!p.dash&&!p.roll&&!p.y&&recovering(a)&&
+          (a.blocked||a.t>=a.m.wind+a.m.active+[9,6,4][g.level])&&
+          a.m.total-a.t>light.wind&&d<=light.reach+light.drive&&b.read!==a){
+        b.read=a;
+        if(rand()<[.16,.54,.86][g.level]){
+          b.wait=5;b.input={};b.rest=14;
+          return {press:'light'};
+        }
+      }
+      if(a?.level==='low'&&a.t===a.m.wind-5&&d<a.m.reach+20&&!p.attack&&!p.stun&&
+          rand()<[.12,.42,.72][g.level]){
+        b.input={guard:true,duck:true};b.wait=10;return b.input;
+      }
+    }
     if(g.level && !p.stun && !p.attack && !p.dash && q.stun>=22 && d<190){
       b.wait=8;b.input={};return {press:'heavy'};
     }
@@ -465,6 +599,9 @@ const Duel = (() => {
     }
     if(!b.rest && d<reach+14){
       b.rest=[60,42,25][level]+Math.floor(rand()*23);
+      if(g.unarmed&&fighters[p.id].karate&&q.guarding&&q.duck<.75&&rand()<.55){
+        return {press:'heavy',duck:true};
+      }
       return {press:p.meter>=100 && rand()<.8?'ult':rand()<.54?'light':'heavy'};
     }
     if(!b.rest && d<370 && d>reach+18 && p.meter>=30 && rand()<.48){
@@ -503,7 +640,10 @@ const Duel = (() => {
     for(const p of g.p)if(p.attack?.contactAge!=null)p.attack.contactAge++;
     if(g.fragments.length)g.fragments=g.fragments.filter(f=>++f.age<18);
     if(g.freeze){
-      for(const [i,input] of [left,right].entries())if(input.press)queue(g.p[i],input.press,10);
+      for(const [i,input] of [left,right].entries()){
+        const key=command(g.p[i],input,g.tick).press;
+        if(key)queue(g.p[i],key,10);
+      }
       g.freeze--;return;
     }
     g.tick++;
@@ -516,12 +656,16 @@ const Duel = (() => {
       return;
     }
     const [a,b]=g.p;
-    const drill=g.drill&&g.tick%110===30&&!b.stun&&!b.attack;
-    const bot=g.mode==='cpu'?cpu(g):g.mode==='practice'?(drill?{press:'light'}:{}):right;
+    const drill=g.drill===true&&g.tick%110===30&&!b.stun&&!b.attack;
+    const defend=g.unarmed&&g.drill==='reply';
+    const bot=g.mode==='cpu'?cpu(g):g.mode==='practice'?
+      (defend?(b.blockStun===1?{press:'light'}:{guard:!b.buffer}):drill?{press:'light'}:{}):right;
     control(g,a,b,left);control(g,b,a,bot);
+    if(defend)b.parry=0;
     separate(a,b);
     launch(g,a);launch(g,b);
-    const hits=[contacts(a,b),contacts(b,a)], attacks=[a.attack,b.attack];
+    g.zones=g.unarmed?[volumes(a),volumes(b)]:null;
+    const hits=[contacts(a,b,g.zones),contacts(b,a,g.zones)], attacks=[a.attack,b.attack];
     // Read both contacts before hit reactions so simultaneous attacks trade.
     if(hits[0]) resolve(g,a,b,attacks[0]);
     if(hits[1]) resolve(g,b,a,attacks[1]);
