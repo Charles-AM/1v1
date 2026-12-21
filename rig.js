@@ -4,7 +4,7 @@ import {swordSample,restingReach,spinSample,spinEdge} from './sword.mjs';
 import {seatJian,turnIntoCut,wrapFingers} from './jian.mjs';
 import {makeWeapon} from './weapons.mjs';
 import {outfit} from './costume.mjs';
-import {lotusPose} from './yuzo.mjs';
+import {lotusPose,lotusStance} from './yuzo.mjs';
 import {expression} from './expression.mjs';
 import {fitStrike} from './contact.mjs';
 import {miroMotion,swordMotion} from './motion.mjs';
@@ -413,15 +413,15 @@ function fighter(gltf,id,clip){
     // Keep the airborne arc independent of the folded support leg.
     const airborne=lotus&&ultimate?ease(p.y/36):0;
     body.position.y=(footY-ground)*(1-airborne);
-    if(kick&&rival&&rival.distance>0){
+    if(lotus&&kick&&rival?.distance>0){
+      body.position.x=-lotusStance(a,rival.distance,rival.guarding)*height/heightPx;
+    }else if(kick&&rival&&rival.distance>0){
       // Shift the hips over the support leg as the knee comes up. Hold the
       // stance through impact, then return after the kicking foot retracts.
       const set=ease(a.t/(a.m.wind*.68));
       const reset=ease((a.t-a.m.wind-a.m.active-a.m.recovery*.24)/(a.m.recovery*.68));
       const room=a.kickGap+((a.blocked??rival.guarding)?20:0)-rival.distance;
-      // Give a lead-leg stop kick space to extend before the back step.
-      const shift=lotus?({fade:16,shin:4,axe:8,ult:14}[form||kind]||0):0;
-      body.position.x=-min(75,max(0,room+shift))*set*(1-reset)*height/heightPx;
+      body.position.x=-min(75,max(0,room))*set*(1-reset)*height/heightPx;
     }
     if(weapon){
       if(cut&&rival&&rival.distance>0){

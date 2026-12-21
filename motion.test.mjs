@@ -761,3 +761,24 @@ test('Sky Lotus hits at the apex and lands after a hit or miss',()=>{
     assert.equal(p.y,0);
   }
 });
+
+test('Yuzo makes room for a soft, nearly straight knee before kick contact',async()=>{
+  const {lotusPose,lotusStance}=await import('./yuzo.mjs');
+  // Ankle travel in the five-fighter build, measured with contact IK off.
+  for(const [key,form,ankle] of [['light','shin',125.9],['heavy','crescent',127.8],
+    ['heavy','axe',140.4],['heavy','fade',152.7],['skill',null,138.7],['ult',null,141.6]]){
+    const m=duel.fighters[4].lotus[form]||duel.moves[4][key];
+    const a={key,form,m,t:m.wind+1};
+    const pose=lotusPose(a),knee=pose.limbs[pose.leg].knee;
+    assert(knee>0&&knee<.10);
+    for(const distance of [135,154,167,180,225])for(const guard of [false,true]){
+      const room=distance-(guard?44:24)-21;
+      const stance=lotusStance(a,distance,guard);
+      assert(ankle-stance<=room);
+      assert(stance<=Math.max(0,ankle-room)+1);
+      assert.equal(lotusStance({...a,t:0},distance,guard),0);
+      assert.equal(lotusStance({...a,t:m.total},distance,guard),0);
+      assert.equal(lotusStance({...a,blocked:guard},distance,!guard),stance);
+    }
+  }
+});

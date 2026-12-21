@@ -4,13 +4,25 @@ const mix=(x,y,t)=>x+(y-x)*t;
 const ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
 const kicks={
   // striking leg, chamber angle, hip lift at impact, knee bend, trunk lean
-  shin:      [0,1.07,1.12,.21,-.16],
-  fade:      [0,1.51,1.66,.19,-.55],
-  crescent:  [1,1.74,2.14,.17,-.37],
-  axe:       [1,2.43,1.89,.24,-.29],
-  skill:     [0,1.21,2.17,.16,-.46],
-  ult:       [1,1.62,1.79,.19,-.61]
+  shin:      [0,1.07,1.05,.08,-.16],
+  fade:      [0,1.51,1.60,.08,-.55],
+  crescent:  [1,1.74,2.09,.08,-.37],
+  axe:       [1,2.43,1.80,.08,-.29],
+  skill:     [0,1.21,2.12,.07,-.46],
+  ult:       [1,1.62,1.73,.08,-.61]
 };
+// Unconstrained ankle reach measured on Yuzo's rig at 273 px standing
+// height, rounded up. Leave space for the foot before contact IK runs.
+const reach={shin:126,fade:153,crescent:128,axe:141,skill:139,ult:142};
+export function lotusStance(a,distance,guarding){
+  const {t,m}=a;
+  const space=reach[a.form||a.key]+21+((a.blocked??guarding)?44:24);
+  const shift=Math.max(0,Math.min(88,space-distance));
+  const plant=ease(t/(m.wind*.60));
+  const release=ease((t-m.wind-m.active-m.recovery*.24)/(m.recovery*.68));
+  return shift*plant*(1-release);
+}
+
 export function lotusPose(a){
   const move=a.form||a.key,{t,m}=a;
   const u=t/(m.wind+1);
@@ -46,7 +58,10 @@ export function lotusPose(a){
       if(active){
         const chamber=axe?mix(1.28,kick[1],ease((u-.27)/.38)):kick[1];
         const extend=axe?ease((u-.65)/.35)*(1-ease(recovery/.5)):drive;
-        lift=mix(lift,mix(chamber,kick[2],extend),weight);
+        // Raise the thigh before snapping the shin out. Retract in reverse
+        // order to keep the ankle close to its final horizontal reach.
+        const liftPhase=move==='skill'||crescent?extend+2.1*extend*(1-extend):extend;
+        lift=mix(lift,mix(chamber,kick[2],liftPhase),weight);
         const fold=axe?mix(1.74,.31,ease((u-.31)/.34))+.95*ease(recovery/.4):1.91;
         knee=mix(knee,mix(fold,kick[3],extend),weight);
         const arc=crescent?.62*(ease((u-.35)/.65)-1+finish):0;
