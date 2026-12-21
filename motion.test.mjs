@@ -684,3 +684,80 @@ test('each costume batches fittings once per joint with finite geometry',async()
     assert(count>=1&&count<=6);
   }
 });
+
+test('Yuzo chains a palm and low kick into two distinct finishes on either side',()=>{
+  for(const side of [0,1])for(const end of ['light','heavy']){
+    const g=duel.create('local',side?1:4,1,Math.random,side?4:1);
+    g.phase='fight';g.p[1].x=g.p[0].x+154;
+    const p=g.p[side],q=g.p[1-side],hits=[];
+    for(let i=0;i<94;i++){
+      const input=i<3?{press:i===2?end:'light'}:{};
+      duel.step(g,...(side?[{},input]:[input,{}]));
+      if(g.events.some(e=>e.type==='hit'))hits.push(p.attack.form);
+    }
+    assert.deepEqual(hits,['palm','shin',end==='light'?'palms':'axe']);
+    assert.equal(Math.abs(q.x-p.x)>220,end==='light');
+  }
+});
+
+test('Yuzo needs clean contact to chain and the high crescent misses a crouch',()=>{
+  for(const guard of [false,true]){
+    const g=duel.create('local',4),[p,q]=g.p;
+    g.phase='fight';q.x=p.x+154;
+    for(let t=0;t<60;t++){
+      duel.step(g,guard?(t<3?{press:'light'}:{}):t?{}:{press:'heavy'},{guard,duck:!guard});
+      assert(!p.attack?.follow);
+    }
+    assert.equal(q.hp,1000);
+  }
+});
+
+test('Fade Kick retreats on hit and block only, in both directions',()=>{
+  for(const face of [-1,1])for(const result of ['miss','guard','hit']){
+    const g=duel.create('local',4),[p,q]=g.p;
+    g.phase='fight';p.x=640;q.x=640+face*(result==='miss'?290:180);p.face=face;
+    for(let t=0;t<60;t++){
+      duel.step(g,t?{}:{press:'heavy',left:face===1,right:face<0},{guard:result==='guard'});
+      if(t===0)assert.equal(p.attack.form,'fade');
+    }
+    if(result==='miss')assert.equal(p.x,640);
+    else assert((640-p.x)*face>70);
+  }
+});
+
+test('Yuzo alternates kicking legs, drops the axe heel and spins once for Sky Lotus',async()=>{
+  const {lotusPose}=await import('./yuzo.mjs');
+  for(const [key,form,leg] of [['light','shin',0],['heavy','crescent',1],['heavy','axe',1],
+    ['heavy','fade',0],['skill',null,0],['ult',null,1]]){
+    const m=duel.fighters[4].lotus[form]||duel.moves[4][key];
+    const frames=Array.from({length:m.total+1},(_,t)=>lotusPose({key,form,m,t}));
+    const hit=frames[m.wind+1];
+    assert.equal(hit.leg,leg);
+    assert(hit.limbs[leg].knee<.3);
+    assert.equal(hit.body.turn,key==='ult'?2*Math.PI:0);
+    if(form==='axe')assert(frames[10].limbs[1].lift>hit.limbs[1].lift+.35);
+    for(const f of frames){
+      assert([...Object.values(f.body),...f.limbs.flatMap(Object.values)].every(Number.isFinite));
+      assert(f.limbs.every(l=>l.knee>=0&&l.knee<Math.PI));
+    }
+  }
+});
+
+test('Sky Lotus hits at the apex and lands after a hit or miss',()=>{
+  for(const gap of [154,600]){
+    const g=duel.create('local',4),[p,q]=g.p;
+    g.phase='fight';p.meter=100;q.x=p.x+gap;
+    let apex=0,hit=false;
+    for(let i=0;i<140;i++){
+      duel.step(g,i?{}:{press:'ult'});
+      apex=Math.max(apex,p.y);
+      if(g.events.some(e=>e.type==='hit')){
+        assert(p.y>50&&Math.abs(p.vy)<1);
+        assert(q.vy>0);hit=true;
+      }
+    }
+    assert.equal(hit,gap<200);
+    assert(apex>50&&apex<56);
+    assert.equal(p.y,0);
+  }
+});

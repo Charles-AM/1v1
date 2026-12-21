@@ -94,6 +94,23 @@ Each 3D fighter starts Training within striking range, with unlimited Focus. On 
 
 Unarmed strikes use a two-joint adjustment for close contact. The hand or foot stops at the near side of the opponent or their guard. The simulation uses attack windows, distance and height for damage. Weapons and ranged effects use their own reach.
 
+### Yuzo in Training
+
+Yuzo uses open palms and changes legs between low and high kicks. The first two hits must land cleanly to unlock either finisher. Tap R between trials.
+
+| Input | Technique | Use |
+| --- | --- | --- |
+| J | Silk Palm | Step in with the lead palm. |
+| J J | Shin Tap | Kick low with the lead leg. Jump to avoid it. |
+| J J J | Twin Palms | Send the opponent out of reach and reset. |
+| J J K | Axe Heel | Drop the rear heel and stay close for another exchange. |
+| K | Crescent | Arc the rear leg high. Duck to avoid it. |
+| Hold away + K | Fade Kick | Spring away on hit or block. A miss leaves her exposed. |
+| I | Rising Heel | Lift the front leg to catch a jump. |
+| O | Sky Lotus | Leap into a spinning heel kick that launches the opponent. |
+
+Local Player 2 uses 1, 2, 5 and 6 for J, K, I and O. On touch, use Light, Heavy, Skill and Ult. All ultimates retain their charge sound and visual impact. Contact is silent.
+
 ### Miro motion playtest
 
 Pick Miro as Player 1 in Training. He starts within jab range. Tap the keys in sequence. The first two punches must land to unlock a finisher. The guide highlights the selected technique and shows damage from the last hit.

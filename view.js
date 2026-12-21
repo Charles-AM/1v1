@@ -382,15 +382,17 @@ function createView(canvas,layer,images){
         text(f.karate?'ITTO-KAMI':f.name.toUpperCase(),65,656,17,gold,'left',false);
         const swordMove=f.sword&&hit&&(hit.form==='light'?['Thrust','Rising cut','Pierce'][hit.follow]:
           hit.form==='heavy'?'Spin slash':null);
-        const label=swordMove||hit&&(f.karate?names[hit.form]:{skill:f.skill,ult:f.ultimate}[hit.form]);
+        const lotusMove=hit&&f.techniques?.find(([,form])=>form===hit.form)?.[2];
+        const label=lotusMove||swordMove||hit&&(f.karate?names[hit.form]:{skill:f.skill,ult:f.ultimate}[hit.form]);
         text(hit?(label||hit.form).toUpperCase()+'    +'+hit.damage+' DMG':'LAND A STRIKE',65,684,15,white,'left',false,0,223);
-        const paths=f.karate?[['J   J   J','UPPERCUT'],['J   J   K','ROUNDHOUSE'],['↓ + K','SWEEP'],['↑ + K','FLYING KICK'],['→ → J','LUNGE'],['L + J','COUNTER']]:
+        const paths=f.techniques?f.techniques.map(([keys,form,name])=>
+          [form==='fade'&&a.face<0?'→ + K':keys,name.toUpperCase()]):f.karate?[['J   J   J','UPPERCUT'],['J   J   K','ROUNDHOUSE'],['↓ + K','SWEEP'],['↑ + K','FLYING KICK'],['→ → J','LUNGE'],['L + J','COUNTER']]:
           f.sword?[['J','THRUST'],['J   J','RISING CUT'],['J   J   J','PIERCE'],['K','SPIN SLASH'],['L','GUARD'],['U','DASH']]:
           [['J','LIGHT'],['K','HEAVY'],['L','GUARD'],['U','DASH'],['↑','JUMP'],['↓','DUCK']];
         paths.forEach(([keys,label],i)=>{
           const x=356+117*i;
           const lit=hit&&(f.karate?(['uppercut','roundhouse','sweep','flying','lunge','riposte'][i]===hit.form||
-            i<2&&['jab','cross'].includes(hit.form)):(swordMove||hit.form).toUpperCase()===label);
+            i<2&&['jab','cross'].includes(hit.form)):(lotusMove||swordMove||hit.form).toUpperCase()===label);
           text(f.karate&&i===4&&a.face<0?'← ← J':keys,x,656,18,lit?gold:white,'center',false);
           text(label,x,684,13,lit?gold:'#c3c5c6','center',false);
         });
@@ -456,7 +458,12 @@ function createView(canvas,layer,images){
           text(['J    /    K','L    /    U','I    /    O'][i],636,243+i*55,24,gold,'center',false);
           text(['1    /    2','3    /    4','5    /    6'][i],920,243+i*55,24,gold,'center',false);
         });
-        const help=roster[hero].karate?[
+        const help=roster[hero].lotus?[
+         'J   Silk Palm      •      J J   Shin Tap      •      K   Crescent kick misses crouching rivals.',
+         'J J J   Twin Palms pushes them away.      J J K   Axe Heel keeps you close.',
+         'Hold away + K   Fade Kick springs back on contact, even against a block.',
+         'I   Rising Heel (30) catches jumps.      O   Sky Lotus (100) launches with a flying spin.'
+        ]:roster[hero].karate?[
          'J J J   Rising uppercut      •      J J K   Roundhouse      •      K   Front kick',
          'Down + K   Sweep      •      Jump + K   Flying kick      •      Double-tap forward + J   Lunge',
          'L + J   Timed counter      •      Double-tap away from your rival to roll backward.',

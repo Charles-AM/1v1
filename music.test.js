@@ -55,3 +55,28 @@ test('one music clock respects pause, mute, hidden tabs and ultimate ducking',t=
   }
   score.stop();
 });
+
+test('ultimate charge is audible and the contact frame is silent in both builds',()=>{
+  const fs=require('node:fs'),vm=require('node:vm');
+  const source=fs.readFileSync(__dirname+'/game.js','utf8');
+  // Run the game effects dispatcher with a recording sound sink.
+  const sounds=[];
+  const ui={sparks:[],shake:0};
+  const context=vm.createContext({ui,reduced:false,sound:(...args)=>sounds.push(args),
+    score:{duck(){}},Duel:{fighters:[{glow:'#fff',color:'#ddd'}]}});
+  vm.runInContext(source.slice(source.indexOf('  function ultimateCharge'),source.indexOf('  const score='))+
+    source.slice(source.indexOf('  function effects'),source.indexOf('  function release')),context);
+  const play=(...events)=>context.effects({p:[{id:0}],events});
+  for(const rig of [false,true]){
+    ui.rig=rig;sounds.length=0;
+    play({type:'charge',key:'ult',side:0});
+    assert(sounds.length>0);
+    sounds.length=0;
+    for(const type of ['hit','block','parry']){
+      play({type:'swing',key:'ult',side:0},{type,key:'ult',side:0});
+      assert.equal(sounds.length,0);
+    }
+    play({type:'hit',key:'heavy',side:0});
+    assert(sounds.length>0);
+  }
+});

@@ -4,6 +4,7 @@ import {swordSample,restingReach,spinSample,spinEdge} from './sword.mjs';
 import {seatJian,turnIntoCut,wrapFingers} from './jian.mjs';
 import {makeWeapon} from './weapons.mjs';
 import {outfit} from './costume.mjs';
+import {lotusPose} from './yuzo.mjs';
 import {expression} from './expression.mjs';
 import {fitStrike} from './contact.mjs';
 import {miroMotion,swordMotion} from './motion.mjs';
@@ -73,13 +74,13 @@ function fighter(gltf,id,clip){
   }));
   for(const [name,b] of Object.entries(bones)){
     if(id===0&&name.startsWith('J_Bip_R_'))continue;
-    if(/(Index|Middle|Ring|Little)\d$/.test(name))b.rotateZ((name.includes('_L_')?-1:1)*(id===2?.25:1.1));
+    if(/(Index|Middle|Ring|Little)\d$/.test(name))b.rotateZ((name.includes('_L_')?-1:1)*(id===2?.25:id===4?.12:1.1));
   }
   // Wrap the thumb across the curled index finger instead of leaving it in T-pose.
   for(const {s,front} of arms){
     const side=front?'L':'R';
     const thumb=bone('Thumb1',side);
-    if(thumb && id!==2){
+    if(thumb && id!==2 && id!==4){
       thumb.rotation.set(.25,-s*.43,-s*.53,'YZX');
       bone('Thumb2',side).rotation.set(0,s*1.11,0);
       bone('Thumb3',side).rotation.set(0,s*.59,0);
@@ -175,6 +176,7 @@ function fighter(gltf,id,clip){
         if(i!=null)face.morphTargetInfluences[i]=weights[name];
       }
     }
+    const lotus=id===4&&a?lotusPose(a):null;
     const kick=!!a?.kickGap;
     // Chamber, extend and re-chamber before lowering the foot. Keep the thigh
     // tracking the opponent in the arena plane as the hip turns.
@@ -183,7 +185,7 @@ function fighter(gltf,id,clip){
     const jab=kind==='light'&&a.follow%2===0&&id!==0&&id!==3&&!lunging&&form!=='riposte';
     const low=id===3?.18:0,duck=ease(p.duck||0);
     const twist=kick?.18:jab?-.28:.64;
-    body.rotation.set(0,portrait?.39:1.02-(spin?.hips??0),0,'ZXY');
+    body.rotation.set(0,portrait?.39:1.02-(spin?.hips??lotus?.body.turn??0),0,'ZXY');
     body.position.set(0,0,0);
     if(weapon)weapon.scale.setScalar(1);
     if(p.roll&&!ko&&!won){
@@ -204,6 +206,13 @@ function fighter(gltf,id,clip){
     rotate(chest,ultimate?(id===3?.31*strike:-.16*load):0,
       -.10+step*.12+(ultimate&&id!==2?.4*(strike-load)*enter:0));
     rotate(head,.026-breath*.014+.15*guard-hurt*recoil-duck*.41-sink*.3,portrait?-.15:.48-twist*(strike*.75-load*.6));
+    if(lotus){
+      const {hip,lean,shoulders,look}=lotus.body;
+      rotate(hips,0,hip);
+      rotate(spine,.08+lean,-.22+shoulders);
+      rotate(chest,0,-.10);
+      rotate(head,.026-lean*.62,.48+look);
+    }
     for(const strand of hair){
       rotate(strand,.027*breath+.085*(run+hurt)-.048*strike,.018*step);
     }
@@ -219,7 +228,7 @@ function fighter(gltf,id,clip){
       if(id===1){pitch+=front?.13:.22;bend+=.04;}
       if(id===2){pitch=front?.93:.23;bend=front?.72:1.13;}
       if(id===3){pitch=front?.92:.46;bend=front?1.65:1.32;}
-      if(id===4){pitch+=front?.28:.19;bend+=front?-.14:.04;}
+      if(id===4){pitch=front?1.03:.38;bend=front?.92:1.88;yaw=front?.13:.81;spread=front?.23:.31;}
       pitch+=.02*breath-.16*s*step;
       pitch=mix(pitch,.82,guard);bend=mix(bend,1.85,guard);spread=mix(spread,.14,guard);
       if(cut){
@@ -281,9 +290,11 @@ function fighter(gltf,id,clip){
       if(id===1&&kick&&front){
         pitch=mix(pitch,1.08,chamber);bend=mix(bend,1.87,chamber);
       }
+      const pose=lotus?.limbs[front?0:1];
+      if(pose)({pitch,bend,yaw,spread}=pose);
       arm.rotation.set(-pitch,yaw,-s*(PI/2-spread),'YXZ');
       elbow.rotation.set(0,-s*bend,0);
-      hand.rotation.set(0,0,0);
+      hand.rotation.set(0,0,id===4?s*(.21+(lotus&&!kick&&(front||lotus.twin)?.56*lotus.drive:0)):0);
       let lift=(jizo?.09:.26)*s+step*s*(jizo?.16:.42);
       let knee=(jizo?.08:.35)+.1*guard+low+max(0,-cos(p.stride)*s)*Math.abs(p.walk)*.45;
       if(!a&&!air&&!ko&&!won&&!hurt&&!run){
@@ -360,9 +371,10 @@ function fighter(gltf,id,clip){
         lift+=pain*(front?.23:.11);
       }
       if(ko){lift=front?1.4:.8;knee=front?1.5:2.2;}
+      if(pose)({lift,knee,legYaw,splay:spreadLeg}=pose);
       rotate(thigh,-lift,legYaw,spreadLeg);
       rotate(shin,knee);
-      rotate(foot,lift-knee+(air?.36:0)-(front?0:(sweep?.15:.64)*extension));
+      rotate(foot,lift-knee+(air?.36:0)+(pose?pose.ankle:front?0:-(sweep?.15:.64)*extension));
     }
     if(cut&&!portrait&&!ko&&!won&&!p.stun){
       sword?.apply(a);
@@ -398,14 +410,18 @@ function fighter(gltf,id,clip){
       ground=min(ground,tmp.setFromMatrixPosition(foot.matrixWorld).y);
     }
     // Raise/lower the hips to keep the lowest foot on the plane as the knees flex.
-    body.position.y=footY-ground;
+    // Keep the airborne arc independent of the folded support leg.
+    const airborne=lotus&&ultimate?ease(p.y/36):0;
+    body.position.y=(footY-ground)*(1-airborne);
     if(kick&&rival&&rival.distance>0){
       // Shift the hips over the support leg as the knee comes up. Hold the
       // stance through impact, then return after the kicking foot retracts.
       const set=ease(a.t/(a.m.wind*.68));
       const reset=ease((a.t-a.m.wind-a.m.active-a.m.recovery*.24)/(a.m.recovery*.68));
       const room=a.kickGap+((a.blocked??rival.guarding)?20:0)-rival.distance;
-      body.position.x=-min(75,max(0,room))*set*(1-reset)*height/heightPx;
+      // Give a lead-leg stop kick space to extend before the back step.
+      const shift=lotus?({fade:16,shin:4,axe:8,ult:14}[form||kind]||0):0;
+      body.position.x=-min(75,max(0,room+shift))*set*(1-reset)*height/heightPx;
     }
     if(weapon){
       if(cut&&rival&&rival.distance>0){
@@ -458,7 +474,7 @@ function fighter(gltf,id,clip){
     }
     // The captured uppercut uses the left hand. The procedural fallback uses the right.
     const lead=rising&&clip?.uppercut?true:jab;
-    const limb=arms[kick||!lead?1:0];
+    const limb=arms[lotus?(lotus.leg??0):kick||!lead?1:0];
     const end=kick?limb.foot:limb.hand;
     const physical=!weapon&&a&&!parrying&&!(id===2&&special);
     if(physical&&rival&&rival.distance>0){
@@ -469,10 +485,11 @@ function fighter(gltf,id,clip){
         // Stop at the near edge of the torso, guard, or leading shin. Allow for
         // the hand beyond the wrist and the foot beyond the ankle.
         const surface=rival.guarding?44:sweep?39:24;
-        const stop=(rival.distance-surface-(kick?21:13))/scale;
+        const stop=(rival.distance-surface-(kick?21:lotus?18:13))/scale;
         const blend=ease((a.t-a.m.wind*.45)/(.45*a.m.wind));
         if(kick)fitStrike(limb.thigh,limb.shin,end,stop,true,blend);
         else fitStrike(limb.arm,limb.elbow,end,stop,false,blend);
+        if(lotus?.twin)fitStrike(arms[1].arm,arms[1].elbow,arms[1].hand,stop,false,blend);
       }
     }
     end.getWorldPosition(tip);

@@ -61,8 +61,16 @@ const Duel = (() => {
         form=p.y?'flying':p.chain===2?'roundhouse':input.duck?'sweep':'front';
       }
     }
+    const lotus=fighters[p.id].lotus;
+    if(lotus){
+      if(key==='light')form=['palm','shin','palms'][p.chain];
+      if(key==='heavy'){
+        const away=p.face===1?input.left:input.right;
+        form=p.chain===2?'axe':away&&!p.y?'fade':'crescent';
+      }
+    }
     const follow=p.chain&&key==='light'&&fighters[p.id].followCut;
-    const m=follow||style?.[form]||moves[p.id][key];
+    const m=follow||lotus?.[form]||style?.[form]||moves[p.id][key];
     if(p.meter<m.cost){
       notice(p,'NEED '+m.cost+' FOCUS');
       return;
@@ -119,9 +127,10 @@ const Duel = (() => {
   function queue(p,key,life){
     const a=p.attack;
     const cut=fighters[p.id].sword&&a?.key==='light'&&a.follow<2;
-    if((cut||a?.form==='jab'||a?.form==='cross')&&['light','heavy','skill','ult'].includes(key)){
+    const lotus=a?.form==='palm'||a?.form==='shin';
+    if((cut||lotus||a?.form==='jab'||a?.form==='cross')&&['light','heavy','skill','ult'].includes(key)){
       // Save a fast third tap while waiting for the opener to connect.
-      if((a.form==='jab'||cut&&!a.follow)&&p.buffer?.key==='light'){
+      if((a.form==='jab'||a.form==='palm'||cut&&!a.follow)&&p.buffer?.key==='light'){
         a.finish=key;return;
       }
       life=Math.max(life,a.m.wind+6);
@@ -190,7 +199,7 @@ const Duel = (() => {
         p.lastForward=g.tick;
       }
     }
-    let finish,previousCut;
+    let finish,previousCut,previousLotus;
     if(p.attack){
       const a=p.attack;
       if(a.t>=a.m.total) p.attack=null;
@@ -199,6 +208,7 @@ const Duel = (() => {
         ['light','heavy','skill','ult'].includes(p.buffer.key) && a.follow<2 &&
         p.meter>=moves[p.id][p.buffer.key].cost){
         if(fighters[p.id].sword)previousCut=a;
+        if(fighters[p.id].lotus)previousLotus=a;
         p.chain=a.follow+1;finish=a.finish;p.attack=null;
       }
     }
@@ -216,7 +226,8 @@ const Duel = (() => {
       }else if(moves[p.id][key]){
         begin(g,p,key,input);p.buffer=null;
         if(previousCut)p.attack.previousCut=previousCut;
-        if(finish&&(previousCut||p.attack?.form==='cross'))queue(p,finish,13);
+        if(previousLotus)p.attack.previousLotus=previousLotus;
+        if(finish&&(previousCut||p.attack?.form==='shin'||p.attack?.form==='cross'))queue(p,finish,13);
       }
     }
     // Lower into a dodge over four ticks. Committing to an action ends it.
@@ -230,6 +241,11 @@ const Duel = (() => {
       const {key,m,t}=p.attack;
       const start=Math.floor(m.wind*.56);
       const {step,spacing}=p.attack;
+      // Sky Lotus takes off during the turn. Gravity carries Yuzo through
+      // the apex on the contact frame, including on a whiff.
+      if(fighters[p.id].lotus&&key==='ult'&&t===m.wind-10&&!p.y){
+        p.vy=9.1;p.y=1;
+      }
       if(step&&t<start){
         // Ease the supporting foot back during the chamber, before extension.
         const ease=x=>x*x*(3-2*x);
@@ -248,6 +264,11 @@ const Duel = (() => {
         p.x+=p.face*clamp(room,0,drive);
       }
       const a=p.attack;
+      // A planted stop kick can spring away off a guard, but never on a miss.
+      if(a.form==='fade'&&a.used&&t>a.contactTick&&t<=a.contactTick+12){
+        const u=(t-a.contactTick-.5)/12;
+        p.x-=p.face*10*Math.sin(Math.PI*u);
+      }
       if(a.special?.stepOut&&a.landed&&t>a.contactTick&&t<=a.contactTick+10){
         // A clean Petal Step recoils over ten moving frames after hit-stop.
         p.x-=p.face*a.special.stepOut/10;
@@ -271,7 +292,8 @@ const Duel = (() => {
     const d=(q.x-p.x)*p.face;
     if(d < -22 || d>a.m.reach)return false;
     if(q.dash>=6 && q.dash<=10)return false;
-    if(q.duck>=.75 && a.key==='light')return false;
+    if(a.form==='shin'&&q.y-p.y>45)return false;
+    if(q.duck>=.75 && (a.key==='light'&&a.form!=='shin'||a.form==='crescent'))return false;
     const evade=q.attack;
     if(evade?.special?.slip&&evade.t>=4&&evade.t<=evade.m.wind&&a.key==='light')return false;
     if(a.special?.radius&&Math.abs(q.x-a.mark)>a.special.radius)return false;
@@ -292,10 +314,12 @@ const Duel = (() => {
     a.used=true;
     if(a.cutImpact)a.cutImpact=a.t+1;
     a.contactDistance=Math.abs(q.x-p.x);
-    if(a.special){a.contactAge=0;a.contactTick=a.t;}
-    const height={jab:192,cross:215,uppercut:244,roundhouse:174,sweep:36,front:193,
+    a.contactTick=a.t;
+    if(a.special)a.contactAge=0;
+    const height={palm:184,shin:65,palms:162,axe:187,crescent:217,fade:136,
+      jab:192,cross:215,uppercut:244,roundhouse:174,sweep:36,front:193,
       flying:74,lunge:172,riposte:215}[a.form]??(fighters[p.id].karate?(key==='ult'?244:215):145);
-    const y=a.special?.height??(key==='ult'&&p.id===4?221:height);
+    const y=a.special?.height??(key==='ult'&&fighters[p.id].lotus?174:height);
     const impact={key,x:q.x-p.face*(q.guarding?46:24),y:clamp(p.y+y,q.y+26,q.y+250)};
     if(q.attack?.form==='intercept'&&q.attack.t<q.attack.m.wind&&
        (key==='light'||key==='heavy')&&Math.abs(q.x-p.x)<=170){
@@ -373,6 +397,10 @@ const Duel = (() => {
     if(!p.stun&&!p.attack&&!p.dash && q.attack && q.attack.t===Math.max(2,q.attack.m.wind-4) &&
       d<q.attack.m.reach+45 && q.repeat>=3 && rand()<[.08,.52,.82][g.level]){
       b.wait=12;b.input={guard:true};b.rest=0;
+    }
+    if(fighters[p.id].lotus&&g.level&&p.attack?.used&&!p.attack.blocked&&p.attack.t===p.attack.contactTick+2){
+      if(p.attack.form==='palm')return {press:'light'};
+      if(p.attack.form==='shin')return {press:rand()<.5?'heavy':'light'};
     }
     if(--b.wait>0)return b.input;
     const level=g.level;

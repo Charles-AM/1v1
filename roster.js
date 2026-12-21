@@ -28,7 +28,20 @@ function installRoster(duel){
   // Center separation for an extended leg, including the foot and the
   // opponent's near surface. Distances are in unzoomed arena pixels.
   duel.fighters[1].kickGaps={front:184,roundhouse:187,sweep:192,flying:184};
-  duel.fighters[4].kickGaps={heavy:178,skill:167,ult:167,follow:178};
+  const yuzo=duel.fighters[4];
+  // The first two hits leave room to switch legs. Finish with a push
+  // for distance or drop the rear heel to stay close.
+  yuzo.lotus={
+    shin:m(8,4,15,174,42,21,2,34),
+    palms:m(10,4,18,148,87,21,21,72),
+    axe:m(15,5,16,172,115,26,3,55),
+    fade:m(12,5,21,180,81,16,5,0)
+  };
+  yuzo.kickGaps={shin:174,crescent:173,axe:170,fade:180,skill:167,ult:167};
+  yuzo.techniques=[
+    ['J','palm','Silk Palm'],['J   J','shin','Shin Tap'],['J   J   J','palms','Twin Palms'],
+    ['J   J   K','axe','Axe Heel'],['K','crescent','Crescent'],['← + K','fade','Fade Kick']
+  ];
   duel.fighters[1].karate={
     cross:m(7,4,18,151,72,20,4,27),
     uppercut:m(10,4,23,141,116,28,6,36),
@@ -46,7 +59,7 @@ function installRoster(duel){
      skill:m(19,7,26,373,98,30,6,0,30),ult:m(30,9,35,418,274,43,12,12,100)},
     {light:m(6,3,14,140,43,14,3,26),heavy:m(15,5,23,170,112,20,9,62),
      skill:m(11,6,24,156,104,20,8,249,30),ult:m(18,8,33,190,268,33,15,245,100)},
-    {light:m(8,4,16,160,51,16,5,24),heavy:m(18,6,22,187,135,25,13,45),
-     skill:m(15,8,22,177,117,24,10,141,30),ult:m(23,9,32,211,295,34,16,170,100)});
+    {light:m(7,4,14,146,46,16,3,31),heavy:m(16,5,19,179,126,23,11,44),
+     skill:m(15,8,22,177,117,24,10,141,30),ult:m(23,9,32,176,295,34,16,170,100)});
 }
 if(typeof module!=='undefined')module.exports=installRoster;

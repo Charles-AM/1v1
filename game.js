@@ -42,29 +42,11 @@
     gain.gain.exponentialRampToValueAtTime(.0001,t+duration);
     osc.connect(gain);gain.connect(audio.destination);osc.start();osc.stop(t+duration);
   }
-  function ultimateSound(id,impact){
-    if(!audio||ui.muted)return;
+  function ultimateCharge(id){
     const pitch=[784,147,1175,415,587][id];
-    if(!impact){
-      sound(69,138,.48,'triangle',.14);
-      sound(pitch*.35,pitch,.42,'sine',.062);
-      sound(pitch*.7,pitch*1.5,.32,'sine',.036,.11);
-      return;
-    }
-    // A short filtered crack over a falling bass note and a fighter-specific tail.
-    const now=audio.currentTime,buf=audio.createBuffer(1,Math.floor(audio.sampleRate*.32),audio.sampleRate);
-    const data=buf.getChannelData(0);
-    for(let i=0;i<data.length;i++)data[i]=(Math.random()*2-1)*(1-i/data.length)**5;
-    const noise=audio.createBufferSource(),filter=audio.createBiquadFilter(),gain=audio.createGain();
-    noise.buffer=buf;filter.type='lowpass';
-    filter.frequency.setValueAtTime([8300,3200,11500,7100,5400][id],now);
-    filter.frequency.exponentialRampToValueAtTime(380,now+.23);
-    gain.gain.value=.28;noise.connect(filter);filter.connect(gain);gain.connect(audio.destination);noise.start();
-    sound(154,32,.53,'sine',.32);
-    sound(85,29,.54,'triangle',.24,.13);
-    const notes=[[1.5,2,1],[1,.5,.25],[2,2.5,3,4],[2,1,.5],[1,1.5,2,3]][id];
-    notes.forEach((n,i)=>sound(pitch*n,pitch*n*(id===2?.98:id===3?.24:.63),
-      id===2?.44:.21,id===1?'triangle':'sine',.073/(1+i*.25),i*.057));
+    sound(69,138,.48,'triangle',.14);
+    sound(pitch*.35,pitch,.42,'sine',.062);
+    sound(pitch*.7,pitch*1.5,.32,'sine',.036,.11);
   }
   function skillSound(id,hit){
     const tone=[820,115,1480,470,690][id];
@@ -107,12 +89,12 @@
     ui.shake*=-.65;
     if(g.phase==='intro'&&g.delay===40)sound(560,140,.38,'triangle',.2);
     for(const e of g.events){
-      if(e.type==='swing')sound(490,45,.135,'triangle');
+      if(e.type==='swing'&&e.key!=='ult')sound(490,45,.135,'triangle');
       if(e.type==='roll')sound(124,43,.22,'triangle',.12);
       if(e.type==='dash')sound(172,55,.16,'triangle');
       if(e.type==='charge'){
         if(e.key==='ult')score.duck(.95);
-        if(e.key==='ult'&&ui.rig)ultimateSound(g.p[e.side].id,false);
+        if(e.key==='ult'&&ui.rig)ultimateCharge(g.p[e.side].id);
         else if(ui.rig)skillSound(g.p[e.side].id,false);
         else sound(160,760,.32,'sine',.06);
       }
@@ -121,19 +103,22 @@
       if(!['hit','block','parry'].includes(e.type))continue;
       const hit=e.type==='hit',parry=e.type==='parry';
       if(!reduced)ui.shake=hit?(e.key==='light'?3:8):2;
-      if(hit&&e.key==='ult'&&ui.rig){
-        ultimateSound(g.p[e.side].id,true);
-        continue;
+      // Ultimate contact is visual only. Keep the bespoke 3D impact and
+      // preserve the classic edition's particle burst without a hit cue.
+      if(hit&&e.key==='ult'&&ui.rig)continue;
+      if(e.key!=='ult'){
+        if(hit){
+          sound(181,37,.22,'sine',.29);
+          sound(630,55,.13,'sawtooth',.053);
+          if(e.key==='skill'){
+            if(ui.rig)skillSound(g.p[e.side].id,true);
+            else sound(136,28,.32,'triangle',.35);
+          }
+        }else sound(parry?1700:840,parry?900:450,.27,'triangle',.15);
       }
-      if(hit){
-        sound(181,37,.22,'sine',.29);
-        sound(630,55,.13,'sawtooth',.053);
-      }else sound(parry?1700:840,parry?900:450,.27,'triangle',.15);
       const power=hit&&(e.key==='skill'||e.key==='ult');
       const colors=power?['#ffffff',Duel.fighters[g.p[e.side].id].glow,Duel.fighters[g.p[e.side].id].color]:
         ['#fffde6',hit?'#ffab37':'#98f2ff','#fff8ce'];
-      if(power&&ui.rig)skillSound(g.p[e.side].id,true);
-      else if(power)sound(e.key==='ult'?97:136,28,e.key==='ult'?.54:.32,'triangle',.35);
       const physical=ui.rig&&hit&&!power;
       const contactColors=physical&&g.p[e.side].id===2?['#c4faff','#6cdafb','#ffffff']:colors;
       const count=reduced?5:physical?(e.key==='heavy'?16:9):31;
