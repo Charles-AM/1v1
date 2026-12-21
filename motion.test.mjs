@@ -2,7 +2,10 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Bone,Quaternion,Vector3} from 'three';
 import {fitStrike} from './contact.mjs';
-import {miroMotion,jabSample,strikeSample} from './motion.mjs';
+import {swordSample,spinSample,spinEdge} from './sword.mjs';
+import {turnIntoCut,seatJian} from './jian.mjs';
+import {makeWeapon} from './weapons.mjs';
+import {miroMotion,jabSample,strikeSample,swordMotion} from './motion.mjs';
 import duel from './combat.js';
 import install from './roster.js';
 
@@ -266,7 +269,7 @@ test('the kick setup respects the back wall and a retreating opponent can escape
   }
 });
 
-test('double-tap back rolls twice for every 3D fighter facing either way, then recovers',()=>{
+test('double-tap back rolls once for every 3D fighter facing either way, then recovers',()=>{
   for(const id of duel.fighters.keys())for(const face of [-1,1]){
     const g=duel.create('local',id),[p,q]=g.p;
     g.phase='fight';p.x=640;q.x=p.x+face*190;p.face=face;
@@ -274,16 +277,16 @@ test('double-tap back rolls twice for every 3D fighter facing either way, then r
     duel.step(g,away);duel.step(g);
     const start=p.x,meter=p.meter;
     let turns=0;
-    for(let i=0;i<58;i++){
+    for(let i=0;i<36;i++){
       const x=p.x;
       duel.step(g,i===0?away:i===15?{press:'heavy'}:{});
       if(g.events.some(e=>e.type==='roll'))turns++;
       assert((x-p.x)*face>=0);
       assert(!p.attack);
-      if(!i)assert.equal(p.roll.turns,2);
+      if(!i)assert.equal(p.roll.total,36);
     }
-    assert.equal(turns,2);
-    assert(Math.abs((start-p.x)*face-436)<1e-6);
+    assert.equal(turns,1);
+    assert(Math.abs((start-p.x)*face-218)<1e-6);
     assert.equal(p.roll,null);assert.equal(p.face,face);assert(p.meter>=meter);
     duel.step(g,away);duel.step(g);duel.step(g,away);
     assert(!p.roll);assert(p.rollDelay>0);
@@ -293,11 +296,11 @@ test('double-tap back rolls twice for every 3D fighter facing either way, then r
 });
 
 test('back rolls honor walls, a held direction and the double tap window',()=>{
-  for(const [room,count] of [[96,0],[197,1],[345,2]]){
+  for(const [room,distance] of [[96,0],[197,197-5.2],[345,218]]){
     const g=spar(170),[p,q]=g.p;
     p.x=93+room;q.x=p.x+170;
     duel.step(g,{left:true});duel.step(g);duel.step(g,{left:true});
-    assert.equal(p.roll?.turns??0,count);
+    assert(Math.abs((p.roll?.distance??0)-distance)<1e-6);
     for(let i=0;i<66;i++){duel.step(g);assert(p.x>=93);}
     assert(!p.roll);
   }
@@ -348,6 +351,289 @@ test('ultimate impact runs once on a confirmed hit and expires independently of 
       assert.equal(count,['hit','break'].includes(result)?44:0,id+' '+result);
       assert.equal(g.ultimateHit,null);
       if(result==='parry'||result==='miss')assert.equal(q.hp,1000);
+    }
+  }
+});
+
+test('one back roll into Iron Rush closes the gap and pressures a guard on either side',()=>{
+  for(const dir of [-1,1])for(const guard of [false,true]){
+    const g=spar(154,dir<0),[p,q]=g.p;
+    const away=dir===1?{left:true}:{right:true};
+    for(let i=0;i<4;i++)duel.step(g,away);
+    duel.step(g);duel.step(g,away);
+    for(let i=0;i<35;i++)duel.step(g);
+    assert(!p.roll);assert((q.x-p.x)*dir>380);
+    for(let t=0;t<16;t++)duel.step(g,t?{}:{press:'skill'},{guard});
+    assert.equal(p.attack.used,true);
+    assert.equal(p.attack.blocked,guard);
+    assert.equal(q.guard,guard?48:100);
+    assert.equal(q.hp,guard?989:873);
+    assert(p.meter<10);
+  }
+});
+
+test('Petal Step retreats only after a clean strike',()=>{
+  for(const guard of [true,false]){
+    const g=duel.create('local',0),[p,q]=g.p;
+    g.phase='fight';q.x=p.x+170;
+    let start;
+    for(let t=0;t<60;t++){
+      duel.step(g,t?{}:{press:'skill'},{guard});
+      if(p.attack?.used)start??=p.x;
+    }
+    assert.equal(start-p.x,guard?0:50);
+  }
+});
+
+test('Frost Pillar marks a fixed spot that a moving opponent can escape',()=>{
+  const g=duel.create('local',2),[p,q]=g.p;
+  g.phase='fight';q.x=p.x+200;
+  const mark=q.x;
+  for(let t=0;t<30;t++){
+    duel.step(g,t?{}:{press:'skill'},{right:true});
+    assert.equal(p.attack.mark,mark);
+  }
+  assert(q.x-p.x<p.attack.m.reach);assert.equal(q.hp,1000);
+});
+test('Shadow Slip passes under a light attack during the approach',()=>{
+  const g=duel.create('local',3),[p,q]=g.p;
+  g.phase='fight';q.x=p.x+151;
+  for(let t=0;t<20;t++)duel.step(g,t?{}:{press:'skill'},t?{}:{press:'light'});
+  assert.equal(p.hp,1000);assert(q.hp<1000);
+});
+test('Rising Heel catches a jumping rival near the apex',()=>{
+  const g=duel.create('local',4),[p,q]=g.p;
+  g.phase='fight';q.x=p.x+164;
+  for(let t=0;t<16;t++)duel.step(g,t?{}:{press:'skill'},t?{}:{press:'jump'});
+  assert(q.y>126);assert.equal(q.hp,883);assert.equal(q.vy,10);
+});
+test('sword and knife have clean bevels and trail anchors at their tips',()=>{
+  for(const short of [false,true]){
+    const weapon=makeWeapon(short),blade=weapon.children[0].geometry;
+    const {position,normal}=blade.attributes;
+    const tip=weapon.userData.tip,vertex=new Vector3();
+    let foundTip=false;
+    for(let i=0;i<position.count;i++){
+      vertex.fromBufferAttribute(position,i);
+      assert(vertex.x<=tip.x+1e-6);
+      if(vertex.distanceTo(tip)<1e-6)foundTip=true;
+      assert(Math.abs(vertex.fromBufferAttribute(normal,i).length()-1)<1e-6);
+    }
+    assert(foundTip);
+  }
+});
+
+test('Nari carries each confirmed cut into the next from either side',()=>{
+  for(const face of [-1,1])for(const finish of ['light','heavy','skill','ult']){
+    const g=duel.create('practice',0),[p,q]=g.p;
+    p.face=face;q.x=p.x+face*150;
+    const hits=[];
+    for(let i=0;i<135;i++){
+      const last=p.attack;
+      duel.step(g,i===0||i===4?{press:'light'}:i===10?{press:finish}:{});
+      const a=p.attack;
+      if(!a)continue;
+      if(a!==last&&a.follow){
+        assert.equal(a.previousCut,last);
+        assert.deepEqual(swordSample({...a,t:0},1.47),swordSample(last,1.47));
+      }
+      if(g.events.some(e=>e.type==='hit')){
+        hits.push(a.key);
+        assert.equal(a.t,a.cutImpact);
+        const angle=t=>swordSample({...a,t},1.47)[4];
+        if(a.follow===0)assert(Math.abs(angle(a.t-1)-angle(a.t+1))<.02);
+        if(a.follow===1)assert(angle(a.t-1)<angle(a.t+1));
+      }
+    }
+    assert.deepEqual(hits,['light','light',finish]);
+  }
+});
+
+test('Nari returns to guard smoothly and keeps the impact pose during hit-stop',()=>{
+  for(const [key,m] of Object.entries(duel.moves[0])){
+    const a={key,m,follow:0,t:0};
+    for(const guard of [.62,1.47]){
+      const ready=swordSample(a,guard);
+      let last=ready;
+      for(let t=1;t<=m.total;t++){
+        const pose=swordSample({...a,t},guard);
+        assert(pose.every(Number.isFinite));
+        assert(Math.abs(pose[4]-last[4])<.6);
+        last=pose;
+      }
+      assert(last.every((v,i)=>Math.abs(v-ready[i])<1e-6));
+    }
+  }
+  const g=duel.create('practice',0),[p,q]=g.p;
+  q.x=p.x+207;
+  duel.step(g,{press:'light'});
+  const a=p.attack;
+  assert(a.cutImpact>a.m.wind+1);
+  for(let i=0;i<a.m.total&&!a.used;i++)duel.step(g);
+  assert(a.used&&g.freeze>0);
+  assert.equal(a.t,a.cutImpact);
+  const contact=swordSample(a,.62);
+  while(g.freeze){
+    duel.step(g);
+    assert.deepEqual(swordSample(a,.62),contact);
+  }
+});
+
+test('buffered sword finishers require a clean first hit',()=>{
+  for(const gap of [150,380]){
+    const g=duel.create('local',0),[p,q]=g.p;
+    g.phase='fight';q.x=p.x+gap;
+    for(let t=0;t<65;t++){
+      duel.step(g,t<3?{press:t===2?'heavy':'light'}:{},{guard:true});
+      assert(!p.attack||!p.attack.follow);
+    }
+    assert.equal(q.hp,1000);
+  }
+});
+
+test('optional sword captures use contact timing, blend through cancels and release to authored motion',()=>{
+  const names=['hips','spine','chest','upperChest','shoulder','arm','elbow','wrist'];
+  const bones=Object.fromEntries(names.map(name=>[name,new Bone()]));
+  const rest=new Map(Object.values(bones).map(b=>[b,b.quaternion.clone()]));
+  const frame=angle=>names.flatMap(name=>name==='arm'?[Math.sin(angle/2),0,0,Math.cos(angle/2)]:[0,0,0,1]);
+  const take=sign=>({frames:[frame(0),frame(sign),frame(sign*.8),frame(0)],impact:1});
+  const rig=swordMotion({bones:names,cuts:{down:take(1),power:take(1),cross:take(1),sweep:take(-1)}},bones,rest);
+  const pose=a=>{rig.reset();rig.apply(a);return bones.arm.quaternion.x;};
+  const first={key:'light',follow:1,t:12,cutImpact:12,m:duel.moves[0].light};
+  const x=pose(first);
+  assert(x>.4);
+  assert.equal(pose(first),x);
+  const second={...first,previousCut:first,key:'heavy',m:duel.moves[0].heavy,follow:2};
+  assert.equal(pose({...second,t:0}),x);
+  assert.equal(pose(second),-x);
+  assert.equal(pose({...second,t:second.m.total}),0);
+  for(const key of ['light','skill','ult']){
+    assert.equal(pose({key,m:duel.moves[0][key],t:duel.moves[0][key].wind+1}),0);
+  }
+  assert.equal(pose({...first,follow:2}),0);
+  assert.equal(pose(null),0);
+});
+
+test('Nari steps away without moving a stationary target or escaping through a wall',()=>{
+  for(const face of [-1,1])for(const key of ['light','heavy','skill','ult']){
+    for(const pinned of [false,true]){
+      const g=duel.create('practice',0),[p,q]=g.p;
+      p.face=face;p.x=pinned?(face===1?93:1187):640;
+      const start=p.x,other=q.x=p.x+face*135;
+      for(let t=0;t<80&&!p.attack?.used;t++){
+        duel.step(g,t?{}:{press:key});
+        assert.equal(q.x,other);
+      }
+      assert(p.attack.used);
+      if(pinned)assert.equal(p.x,start);
+      else assert((start-p.x)*face>=(key==='light'?20:40));
+    }
+  }
+});
+
+test('straight thrusts extend level and slashes sweep across at torso height',()=>{
+  for(const [key,follow] of [['light',0],['light',1],['light',2],['heavy',0],['ult',0],['skill',0]]){
+    const m=duel.moves[0][key],a={key,follow,m};
+    const frames=Array.from({length:m.total+1},(_,t)=>swordSample({...a,t},.2));
+    const hit=m.wind+1,ready=Math.floor(hit*.5);
+    assert(frames.every(f=>Math.abs(f[4])<.65));
+    assert.equal(frames[hit][6],1);
+    assert(frames[ready][6]<.7);
+    if(key==='light'&&follow!==1)assert(Math.abs(frames[hit][4])<.05);
+    else assert(frames[hit+4][4]>frames[hit-4][4]);
+  }
+});
+
+test('the rising cut leads from the hips and keeps the gaze forward',()=>{
+  const hips=new Bone(),spine=new Bone(),chest=new Bone(),head=new Bone();
+  hips.add(spine);spine.add(chest);chest.add(head);
+  const m=duel.moves[0].light,impact=m.wind+1;
+  const sample=t=>swordSample({key:'light',follow:1,m,t},.07);
+  const coil=sample(4),drive=sample(7);
+  const hit=sample(impact),finish=sample(impact+5);
+  const progress=i=>(drive[i]-coil[i])/(hit[i]-coil[i]);
+  assert(progress(7)>progress(8));
+  assert(finish[8]>hit[8]+.35);
+  const look=new Vector3(),q=new Quaternion();
+  for(let t=0;t<=m.total;t++){
+    const pose=sample(t);
+    hips.rotation.y=1.02+pose[7];
+    spine.rotation.set(.4,-.35,0);
+    chest.rotation.set(.12,-.2,.04);
+    head.rotation.set(.2,.48,0);
+    turnIntoCut(spine,chest,head,pose[8]);
+    look.set(0,0,1).applyQuaternion(chest.getWorldQuaternion(q));
+    assert(Math.abs(Math.atan2(look.x,look.z)-(.70+pose[8]))<1e-6);
+    look.set(0,0,1).applyQuaternion(head.getWorldQuaternion(q));
+    assert(look.x>.84&&Math.abs(look.y)<.27);
+  }
+});
+
+test('the hilt stays fixed in the palm with a bounded wrist throughout the cut',()=>{
+  const elbow=new Bone(),hand=new Bone(),weapon=makeWeapon(false);
+  elbow.add(hand);hand.position.x=-.212;
+  const m=duel.moves[0].heavy;
+  const q=new Quaternion(),local=new Quaternion(),palm=new Vector3();
+  for(let t=0;t<=m.total;t++){
+    const pose=swordSample({key:'heavy',m,t},.07);
+    elbow.rotation.set(-.1,.4+pose[8],.2);
+    weapon.rotation.set(pose[5],-.8,pose[4],'YZX');
+    const wrist=hand.getWorldPosition(new Vector3());
+    seatJian(hand,weapon);
+    assert(hand.getWorldPosition(new Vector3()).distanceTo(wrist)<1e-7);
+    assert(hand.quaternion.angleTo(new Quaternion())<=.96+1e-6);
+    const grip=hand.worldToLocal(weapon.position.clone());
+    hand.getWorldQuaternion(q).invert().multiply(weapon.quaternion);
+    if(!t){palm.copy(grip);local.copy(q);}
+    assert(palm.distanceTo(grip)<1e-6);
+    assert(local.angleTo(q)<1e-6);
+  }
+});
+
+test('the spinning slash turns once, spots the opponent before contact and unwinds to guard',()=>{
+  const m=duel.moves[0].heavy;
+  const hips=new Bone(),spine=new Bone(),chest=new Bone(),head=new Bone();
+  hips.add(spine);spine.add(chest);chest.add(head);
+  const look=joint=>new Vector3(0,0,1).applyQuaternion(joint.getWorldQuaternion(new Quaternion()));
+  for(const cutImpact of [m.wind+1,m.wind+m.active]){
+    let previous,total=0;
+    for(let t=0;t<=m.total;t++){
+      const a={key:'heavy',m,t,cutImpact},spin=spinSample(a),pose=swordSample(a,.07);
+      hips.rotation.y=1.02+pose[7]-spin.hips;
+      spine.rotation.set(.21,-.23,0);
+      chest.rotation.set(.15,.2,.05);
+      head.rotation.set(.1,.3,0);
+      turnIntoCut(spine,chest,head,pose[8],spin);
+      const gaze=look(head),torso=look(chest);
+      const yaw=Math.atan2(gaze.x,gaze.z);
+      if(previous!==undefined){
+        const delta=Math.atan2(Math.sin(yaw-previous),Math.cos(yaw-previous));
+        assert(Math.abs(delta)<.52);
+        total+=delta;
+      }
+      previous=yaw;
+      assert(gaze.angleTo(torso)<1.26);
+      if(t===cutImpact-2)assert(gaze.x>.92&&torso.z<-.75);
+      if(t===cutImpact)assert(gaze.x>.95&&torso.z<-.65);
+    }
+    assert(Math.abs(total+2*Math.PI)<1e-6);
+  }
+});
+
+test('the spinning blade crosses behind Nari and keeps its projected reach during recovery',()=>{
+  const m=duel.moves[0].heavy,hit=m.wind+1;
+  for(const yaw of [.2,.9,1.31]){
+    const tip=t=>{
+      const a={key:'heavy',m,t};
+      const [bearing,tilt]=spinEdge(spinSample(a),yaw,swordSample(a,.07)[4]);
+      return new Vector3(Math.cos(bearing)*Math.cos(tilt),Math.sin(tilt),-Math.sin(bearing)*Math.cos(tilt));
+    };
+    const windup=Array.from({length:hit},(_,t)=>tip(t).x);
+    assert(Math.min(...windup)<-.9);
+    assert(tip(hit).z<0&&tip(m.total).z>0);
+    for(let t=hit;t<=m.total;t++){
+      assert(tip(t).x<=Math.cos(yaw)+1e-6);
+      assert(tip(t).angleTo(tip(t-1))<.45);
     }
   }
 });

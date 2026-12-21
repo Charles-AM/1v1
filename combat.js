@@ -31,7 +31,8 @@ const Duel = (() => {
   function reset(g){
     g.p=[player(g.hero,0),player(g.opponent,1)];
     if(g.mode==='practice'&&fighters[g.hero].training){
-      g.p[0].x=563;g.p[1].x=717;
+      const half=(fighters[g.hero].sword?.light??154)/2;
+      g.p[0].x=640-half;g.p[1].x=640+half;
     }
     g.phase=g.mode==='practice'?'fight':'intro';
     g.delay=g.phase==='intro'?102:0;
@@ -60,7 +61,8 @@ const Duel = (() => {
         form=p.y?'flying':p.chain===2?'roundhouse':input.duck?'sweep':'front';
       }
     }
-    const m=style?.[form]||moves[p.id][key];
+    const follow=p.chain&&key==='light'&&fighters[p.id].followCut;
+    const m=follow||style?.[form]||moves[p.id][key];
     if(p.meter<m.cost){
       notice(p,'NEED '+m.cost+' FOCUS');
       return;
@@ -70,6 +72,30 @@ const Duel = (() => {
     p.lastAttack=g.tick;
     p.lastMove=key;
     p.attack={key,m,t:0,used:false,follow:p.chain,form};
+    if(fighters[p.id].sword){
+      // Time the cut for the expected meeting point during a moving attack.
+      // Include the fading push from the last hit when chaining at max range.
+      const q=g.p[1-p.side],start=Math.floor(m.wind*.56);
+      // Take a short step back only when already crowded. A late approach
+      // by the defender can still jam the swing or trap Nari at the wall.
+      const spacing=fighters[p.id].sword[key];
+      const room=p.face===1?p.x-wall:1280-wall-p.x;
+      const retreat=(spacing-(q.x-p.x)*p.face)*(key==='light'?.5:1);
+      const step=p.y?0:clamp(retreat,0,Math.min(room,start*6));
+      Object.assign(p.attack,{spacing,step});
+      const drift=(q.vx-p.vx)*(1-.8**(m.wind+1))/.2;
+      const gap=(q.x-p.x+drift)*p.face+step;
+      const steps=Math.ceil((gap-m.reach)*(m.wind+m.active-start)/m.drive);
+      p.attack.cutImpact=clamp(start+steps,m.wind+1,m.wind+m.active);
+    }
+    if(key==='skill'&&fighters[p.id].special){
+      const a=p.attack;
+      a.special=fighters[p.id].special;
+      if(a.special.radius){
+        // Mark the ground once so the opponent can step out of Frost Pillar.
+        a.mark=p.x+p.face*Math.min(m.reach,Math.abs(g.p[1-p.side].x-p.x));
+      }
+    }
     // Select the kick stance once. The setup step never follows a retreating
     // target, increases the damage range, or pushes the defender away.
     const kickGap=fighters[p.id].kickGaps?.[form||key]||
@@ -92,9 +118,10 @@ const Duel = (() => {
   }
   function queue(p,key,life){
     const a=p.attack;
-    if((a?.form==='jab'||a?.form==='cross')&&['light','heavy','skill','ult'].includes(key)){
-      // Save a fast third tap while waiting for the jab to connect.
-      if(a.form==='jab'&&p.buffer?.key==='light'){
+    const cut=fighters[p.id].sword&&a?.key==='light'&&a.follow<2;
+    if((cut||a?.form==='jab'||a?.form==='cross')&&['light','heavy','skill','ult'].includes(key)){
+      // Save a fast third tap while waiting for the opener to connect.
+      if((a.form==='jab'||cut&&!a.follow)&&p.buffer?.key==='light'){
         a.finish=key;return;
       }
       life=Math.max(life,a.m.wind+6);
@@ -102,32 +129,29 @@ const Duel = (() => {
     p.buffer={key,life};
   }
   const wall=93;
-  // Six frames to load, 22 per revolution, then eight to stand up.
+  // Six frames to load, one 22-frame turn, eight to stand.
   function startRoll(g,p){
     const room=p.face===1?p.x-wall:1280-wall-p.x;
     if(room<108){notice(p,'NO ROOM',24);return;}
-    const turns=room<304?1:2;
-    const total=6+22*turns+8;
-    p.roll={t:0,turns,total,distance:Math.min(room,turns*218)};
+    const total=36;
+    p.roll={t:0,phase:0,total,distance:Math.min(room,218)};
     p.rollDelay=total+44;
     p.buffer=null;p.guarding=false;p.parry=0;p.duck=0;p.vx=0;
     p.lastForward=p.lungeUntil=-Infinity;
-    notice(p,turns===2?'DOUBLE BACK ROLL':'BACK ROLL',total);
+    notice(p,'BACK ROLL',total);
   }
   function advanceRoll(g,p){
     const r=p.roll;
-    const span=r.turns*22;
     const progress=t=>{
-      const x=clamp((t-4)/(span+4),0,1);
+      const x=clamp((t-4)/26,0,1);
       return x-Math.sin(2*Math.PI*x)/(2*Math.PI)*.42;
     };
     p.x-=p.face*r.distance*(progress(r.t+1)-progress(r.t));
     r.t++;
-    r.phase=clamp((r.t-6)/22,0,r.turns);
-    const cycle=(r.t-6)%22;
-    r.evading=r.t>6&&r.t<6+span&&cycle>=3&&cycle<=17;
-    if(r.t===6||r.turns===2&&r.t===28)event(g,'roll',p);
-    if(r.t===6+span)event(g,'land',p);
+    r.phase=clamp((r.t-6)/22,0,1);
+    r.evading=r.t>=9&&r.t<=23;
+    if(r.t===6)event(g,'roll',p);
+    if(r.t===28)event(g,'land',p);
     if(r.t>=r.total)p.roll=null;
   }
   function control(g,p,q,input){
@@ -166,7 +190,7 @@ const Duel = (() => {
         p.lastForward=g.tick;
       }
     }
-    let finish;
+    let finish,previousCut;
     if(p.attack){
       const a=p.attack;
       if(a.t>=a.m.total) p.attack=null;
@@ -174,6 +198,7 @@ const Duel = (() => {
         a.t>=a.m.wind+5 && !a.blocked && p.buffer &&
         ['light','heavy','skill','ult'].includes(p.buffer.key) && a.follow<2 &&
         p.meter>=moves[p.id][p.buffer.key].cost){
+        if(fighters[p.id].sword)previousCut=a;
         p.chain=a.follow+1;finish=a.finish;p.attack=null;
       }
     }
@@ -190,7 +215,8 @@ const Duel = (() => {
         p.vy=17.5;p.y=1;p.buffer=null;p.guarding=false;
       }else if(moves[p.id][key]){
         begin(g,p,key,input);p.buffer=null;
-        if(finish&&p.attack?.form==='cross')queue(p,finish,13);
+        if(previousCut)p.attack.previousCut=previousCut;
+        if(finish&&(previousCut||p.attack?.form==='cross'))queue(p,finish,13);
       }
     }
     // Lower into a dodge over four ticks. Committing to an action ends it.
@@ -216,8 +242,15 @@ const Duel = (() => {
         const above=Math.abs(p.y-q.y)>115&&p.attack.form!=='flying';
         const space=spacing||bodyGap(p);
         const room=above?m.drive:(q.x-p.x)*p.face-space;
-        const drive=m.drive/(m.wind+m.active-start);
+        // Deliver the full rush on the captured cross's contact frame.
+        const end=p.attack.special?.rush?m.wind+1:m.wind+m.active;
+        const drive=t<end?m.drive/(end-start):0;
         p.x+=p.face*clamp(room,0,drive);
+      }
+      const a=p.attack;
+      if(a.special?.stepOut&&a.landed&&t>a.contactTick&&t<=a.contactTick+10){
+        // A clean Petal Step recoils over ten moving frames after hit-stop.
+        p.x-=p.face*a.special.stepOut/10;
       }
       if(t===m.wind&&m.active) event(g,'swing',p,{key});
       return;
@@ -239,8 +272,12 @@ const Duel = (() => {
     if(d < -22 || d>a.m.reach)return false;
     if(q.dash>=6 && q.dash<=10)return false;
     if(q.duck>=.75 && a.key==='light')return false;
+    const evade=q.attack;
+    if(evade?.special?.slip&&evade.t>=4&&evade.t<=evade.m.wind&&a.key==='light')return false;
+    if(a.special?.radius&&Math.abs(q.x-a.mark)>a.special.radius)return false;
     if(q.roll?.evading&&a.form!=='sweep'&&(a.key==='light'||a.key==='heavy'))return false;
     const height=q.y-p.y;
+    if(a.special?.antiAir)return height>=-147&&height<=210;
     if(a.form==='sweep')return q.y<38;
     if(a.form==='flying')return height>=-183&&height<=105;
     return height<=(a.key==='ult'?220:a.key==='heavy'?161:126) && height>=-147;
@@ -253,10 +290,12 @@ const Duel = (() => {
   function resolve(g,p,q,a){
     const {key,m}=a;
     a.used=true;
+    if(a.cutImpact)a.cutImpact=a.t+1;
     a.contactDistance=Math.abs(q.x-p.x);
+    if(a.special){a.contactAge=0;a.contactTick=a.t;}
     const height={jab:192,cross:215,uppercut:244,roundhouse:174,sweep:36,front:193,
       flying:74,lunge:172,riposte:215}[a.form]??(fighters[p.id].karate?(key==='ult'?244:215):145);
-    const y=key==='ult'&&p.id===4?221:height;
+    const y=a.special?.height??(key==='ult'&&p.id===4?221:height);
     const impact={key,x:q.x-p.face*(q.guarding?46:24),y:clamp(p.y+y,q.y+26,q.y+250)};
     if(q.attack?.form==='intercept'&&q.attack.t<q.attack.m.wind&&
        (key==='light'||key==='heavy')&&Math.abs(q.x-p.x)<=170){
@@ -272,13 +311,15 @@ const Duel = (() => {
     const blocked=q.guarding;
     a.blocked=blocked;
     if(blocked){
-      q.guard=Math.max(0,q.guard-({light:16,heavy:49,skill:31,ult:65})[key]);
+      const guardDamage=a.special?.guardDamage??({light:16,heavy:49,skill:31,ult:65})[key];
+      q.guard=Math.max(0,q.guard-guardDamage);
       q.guardDelay=50;q.vx=p.face*m.push*.55;
       if(q.guard>0){
         q.hp=Math.max(1,q.hp-(key==='light'?0:Math.floor(m.damage*.09)));
         g.freeze=3;notice(q,'GUARD',18);event(g,'block',q,impact);return;
       }
     }
+    if(a.special)a.landed=true;
     const counter=q.attack && q.attack.t<q.attack.m.wind;
     const scaling=key==='light' && p.repeat>3 ? .65 : 1;
     const damage=Math.round(m.damage*scaling*(counter?1.2:1)*Math.max(.65,1-.08*p.combo));
@@ -304,7 +345,8 @@ const Duel = (() => {
       g.lastHit={form:a.form||a.key,damage,follow:a.follow,tick:g.tick};
     }
     stagger(q,blocked?44:m.stun);
-    q.reaction=fighters[p.id].karate&&key==='ult'?'uppercut':a.form;
+    q.reaction=fighters[p.id].karate&&key==='ult'?'uppercut':a.special?.antiAir?'uppercut':
+      a.special?.rush?'roundhouse':a.special?.radius?'frozen':a.form;
     g.freeze=key==='ult'?12:key==='light'?4:7;
     // Only confirmed ultimates get the cinematic hit. A guard break counts,
     // but a parry, normal block or miss never triggers the finishing effect.
@@ -381,6 +423,7 @@ const Duel = (() => {
     g.events=[];
     if(g.phase==='over')return;
     if(g.ultimateHit&&++g.ultimateHit.age>=44)g.ultimateHit=null;
+    for(const p of g.p)if(p.attack?.contactAge!=null)p.attack.contactAge++;
     if(g.freeze){
       for(const [i,input] of [left,right].entries())if(input.press)queue(g.p[i],input.press,10);
       g.freeze--;return;

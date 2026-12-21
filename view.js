@@ -7,8 +7,10 @@ const arenas=[
 function createView(canvas,layer,images){
   const ctx=canvas.getContext('2d'), mesh=window.loadFighters?null:Mesh.renderer(layer);
   const W=1280,H=720, white='#fff7e6',gold='#ffcd52',dark='#090d19';
+  ctx.scale(canvas.width/W,canvas.height/H);
   const {sin,cos,PI}=Math;
   const roster=Duel.fighters;
+  const swordTrails=new WeakMap();
   const display='Impact, "Avenir Next Condensed", "Arial Black", sans-serif';
   function text(s,x,y,size,fill=white,align='center',bold=true,slant=0,limit=1200){
     ctx.save();
@@ -133,7 +135,10 @@ function createView(canvas,layer,images){
     }else{
       const [a,b]=g.p;
       const film=ui.rig&&ultimateFrame(g,ui.reduced);
-      const zoom=1+Math.max(0,1-Math.abs(a.x-b.x)/640)*.25+(film?.zoom||0);
+      // Frame close ground exchanges more tightly, leaving room for jumps.
+      const lift=Math.min(1,Math.max(a.y,b.y)/164);
+      const framing=ui.rig&&!ui.reduced ? .41-.26*lift*lift-.16*(film?.strength||0) : .25;
+      const zoom=1+Math.max(0,1-Math.abs(a.x-b.x)/640)*framing+(film?.zoom||0);
       const mid=Duel.clamp((a.x+b.x)/2,640/zoom,1280-640/zoom);
       const origin=(640-mid)*.28;
       const shake=ui.shake+(film?.shake||0);
@@ -170,7 +175,10 @@ function createView(canvas,layer,images){
         if(ui.rig){
           const q=g.p[1-p.side],scale=zoom*(touch?.88:1);
           const gap=(q.x-p.x)*p.face;
-          const rival={distance:Math.min(gap,p.attack?.contactDistance??Infinity)*zoom/scale,elevation:(q.y-p.y)*.89/scale,
+          // Let the sword reopen to its normal guard as knockback creates room.
+          const distance=p.id===0?gap:Math.min(gap,p.attack?.contactDistance??Infinity);
+          const rival={distance:distance*zoom/scale,contact:(p.attack?.contactDistance??gap)*zoom/scale,
+            elevation:(q.y-p.y)*.89/scale,
             height:([278,296,304,286,273][q.id]||285)-q.duck*74,guarding:q.guarding};
           hands.push(ui.rig.fight(p,x,y,scale,g.tick,ko,!film?.hit&&g.winner===p.side,false,rival));
           continue;
@@ -179,7 +187,38 @@ function createView(canvas,layer,images){
         hands.push(Models.draw(mesh,p,g.tick,ko,g.winner===p.side));
       }
       if(mesh)mesh.finish();else ui.rig.render();
-      ctx.drawImage(layer,0,0);
+      function bladeTrail(p){
+        const a=p.attack,f=roster[p.id],[hx,hy]=hands[p.side];
+        // Store points in arena space so zoom, shake and hit-stop don't
+        // leave detached streaks or add duplicate points to the trail.
+        const impact=a.cutImpact??a.m.wind+1;
+        const age=a.t-impact;
+        if(age<(a.key==='heavy'?-8:-5)||age>7)return;
+        let trail=swordTrails.get(a);
+        if(!trail){trail=[];swordTrails.set(a,trail);}
+        if(trail.at(-1)?.t!==a.t){
+          trail.push({t:a.t,x:mid+(hx-shake-640)/zoom,y:camY-hy});
+          while(trail[0].t<a.t-4)trail.shift();
+        }
+        ctx.save();
+        ctx.lineCap='round';
+        ctx.globalCompositeOperation='lighter';
+        for(let j=1;j<trail.length;j++){
+          const prev=trail[j-1],now=trail[j];
+          const power=(1-(a.t-now.t)/4)*Math.min(1,(7-age)/4);
+          const edge=[[sx(prev.x)+shake,camY-prev.y],[sx(now.x)+shake,camY-now.y]];
+          ctx.globalAlpha=power*.31;
+          path(edge,null,f.color,(a.key==='heavy'?15:9)*power);
+          ctx.globalAlpha=power*.84;
+          path(edge,null,f.glow,2.3*power);
+        }
+        ctx.restore();
+      }
+      // The backhand travels behind Nari while her back faces the camera.
+      if(ui.rig&&!ui.reduced){
+        for(const p of g.p)if(p.id===0&&p.attack?.key==='heavy')bladeTrail(p);
+      }
+      ctx.drawImage(layer,0,0,W,H);
       for(const p of g.p){
         const x=sx(p.x)+shake,y=camY-p.y*.89, f=roster[p.id],a=p.attack;
         ctx.save();ctx.translate(x,y);ctx.scale(p.face*zoom*(touch ? .88 : 1),zoom*(touch ? .88 : 1));
@@ -194,6 +233,16 @@ function createView(canvas,layer,images){
         if(a){
           if(ui.rig&&a.key==='ult')continue;
           const [hx,hy]=hands[p.side];
+          if(ui.rig&&p.id===0&&(a.key==='light'||a.key==='heavy')){
+            if(!ui.reduced&&a.key==='light')bladeTrail(p);
+            continue;
+          }
+          if(ui.rig&&a.key==='skill'){
+            ctx.save();ctx.translate(x,y);ctx.scale(p.face*zoom,zoom);
+            skillArt(ctx,p,f,path,(hx-x)*p.face/zoom,(hy-y)/zoom,ui.reduced);
+            ctx.restore();
+            continue;
+          }
           const power=a.key==='skill'||a.key==='ult';
           const active=a.t>=a.m.wind-2 && a.t<=a.m.wind+a.m.active+3;
           // Keep Miro's unarmed strikes clean. Only show a flash on contact.
@@ -217,7 +266,7 @@ function createView(canvas,layer,images){
           if(active){
             ctx.save();ctx.translate(x,y);ctx.scale(p.face*zoom,zoom);ctx.shadowColor=f.color;ctx.shadowBlur=13;
             if(ui.rig){
-              technique(ctx,p,g.tick,f,path,(hx-x)*p.face/zoom,(hy-y)/zoom);
+              technique(ctx,p,g.tick,f,path);
             }else if(p.id===1&&a.key==='skill'){
               const pts=Array.from({length:18},(_,j)=>[105+15*j,-153+sin(j*17+g.tick)*15]);
               path(pts,null,f.color,17);path(pts,null,white,4);
@@ -244,9 +293,10 @@ function createView(canvas,layer,images){
       for(const s of ui.sparks){
         const source=g.p[s.source],move=source?.attack;
         // Anchor a burst once to the rendered limb, including zoom and jump height.
-        if(ui.rig&&!s.anchored&&move?.used&&[1,4].includes(source.id)){
+        if(ui.rig&&!s.anchored&&move?.used&&[0,1,4].includes(source.id)){
           const [hx,hy]=hands[s.source];
-          s.x=mid+(hx-shake-640)/zoom+source.face*(move.key==='heavy'||source.id===4?17:10)+s.age*s.vx/zoom;
+          const offset=source.id===0?0:move.key==='heavy'||source.id===4?17:10;
+          s.x=mid+(hx-shake-640)/zoom+source.face*offset+s.age*s.vx/zoom;
           s.y=camY-hy+s.age*s.vy;
           s.anchored=true;
         }
@@ -308,14 +358,17 @@ function createView(canvas,layer,images){
           flying:'Flying kick',lunge:'Lunge',front:'Front kick',riposte:'Counter',skill:'Iron Rush',ult:'Mountain Breaker'};
         box(40,627,1200,77,'#090e20ef','#5b6588',13);
         text(f.karate?'ITTO-KAMI':f.name.toUpperCase(),72,650,22,gold,'left',true,.09);
-        const label=hit&&(f.karate?names[hit.form]:{skill:f.skill,ult:f.ultimate}[hit.form]);
+        const swordMove=f.sword&&hit&&(hit.form==='light'?['Thrust','Rising cut','Pierce'][hit.follow]:
+          hit.form==='heavy'?'Spin slash':null);
+        const label=swordMove||hit&&(f.karate?names[hit.form]:{skill:f.skill,ult:f.ultimate}[hit.form]);
         text(hit?(label||hit.form).toUpperCase()+'    +'+hit.damage+' DMG':'LAND A STRIKE',72,679,16,white,'left',false,0,223);
         const paths=f.karate?[['J   J   J','UPPERCUT'],['J   J   K','ROUNDHOUSE'],['↓ + K','SWEEP'],['↑ + K','FLYING KICK'],['→ → J','LUNGE'],['L + J','COUNTER']]:
+          f.sword?[['J','THRUST'],['J   J','RISING CUT'],['J   J   J','PIERCE'],['K','SPIN SLASH'],['L','GUARD'],['U','DASH']]:
           [['J','LIGHT'],['K','HEAVY'],['L','GUARD'],['U','DASH'],['↑','JUMP'],['↓','DUCK']];
         paths.forEach(([keys,label],i)=>{
           const x=356+117*i;
           const lit=hit&&(f.karate?(['uppercut','roundhouse','sweep','flying','lunge','riposte'][i]===hit.form||
-            i<2&&['jab','cross'].includes(hit.form)):hit.form===label.toLowerCase());
+            i<2&&['jab','cross'].includes(hit.form)):(swordMove||hit.form).toUpperCase()===label);
           text(f.karate&&i===4&&a.face<0?'← ← J':keys,x,651,20,lit?gold:white,'center',false);
           text(label,x,678,13,lit?gold:'#b1bfdc','center',false);
         });
@@ -384,12 +437,13 @@ function createView(canvas,layer,images){
         const help=roster[hero].karate?[
          'J J J   Rising uppercut      •      J J K   Roundhouse      •      K   Front kick',
          'Down + K   Sweep      •      Jump + K   Flying kick      •      Double-tap forward + J   Lunge',
-         'L + J   Timed counter      •      Double-tap away from your rival to roll backward twice.',
-         'I   Iron Rush (30 focus)      •      O   Mountain Breaker (100)      •      Try J J I or J J O.'
-        ]:['Hold Down to duck under light attacks. Time your guard before impact to parry.',
-         ui.rig?'Double-tap away from your rival to roll twice. Skills cost 30 focus. Ultimates cost 100.':
+         'L + J   Timed counter      •      Double-tap away from your rival to roll backward.',
+         'I   Iron Rush (30) breaks weakened guards.      O   Mountain Breaker (100).      Try J J I.'
+        ]:[roster[hero].sword?'J   Thrust      •      J J   Rising cut      •      J J J   Pierce      •      K   Spin slash':
+         'Hold Down to duck under light attacks. Time your guard before impact to parry.',
+         ui.rig?'Double-tap away from your rival to roll back. Skills cost 30 focus. Ultimates cost 100.':
          'Chain light hits into a finisher. A skill costs 30 focus. An ultimate costs 100.',
-         ui.rig?roster[hero].name+' uses '+roster[hero].skill+' and '+roster[hero].ultimate+'.':'Nari lunges with Petal Step. Ren attacks from range with Echo Seal.',
+         ui.rig?'I   '+roster[hero].skill+'   •   '+roster[hero].special.help:'Nari lunges with Petal Step. Ren attacks from range with Echo Seal.',
          mode==='local'?'First to two rounds wins. Press Esc to pause.':'Solo also supports WASD and numpad 4 / 6 / 8 / 2. Press Esc to pause.'];
         help.forEach((s,i)=>text(s,640,421+i*35,20,white,'center',false,0,918));
         button('back','BACK',493,566,294,64,true);

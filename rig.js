@@ -1,28 +1,27 @@
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {swordSample,restingReach,spinSample,spinEdge} from './sword.mjs';
+import {seatJian,turnIntoCut,wrapFingers} from './jian.mjs';
+import {makeWeapon} from './weapons.mjs';
 import {fitStrike} from './contact.mjs';
-import {miroMotion} from './motion.mjs';
+import {miroMotion,swordMotion} from './motion.mjs';
 
 const {sin,cos,PI,min,max}=Math;
 const mix=(a,b,t)=>a+(b-a)*t;
 const ease=t=>{t=min(1,max(0,t));return t*t*(3-2*t);};
-const axis=new T.Vector3(1,0,0);
-function blade(short){
-  const weapon=new T.Group();
-  function part(w,h,d,x,color){
-    const mesh=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshStandardMaterial({color,metalness:.22,roughness:.4}));
-    mesh.position.x=x;weapon.add(mesh);return mesh;
-  }
-  const length=short?.24:.76;
-  part(.22,.032,.032,0,0x382336);
-  part(.033,.145,.07,.11,0xeeb348);
-  part(.038,.045,.045,-.107,0xefab36);
-  const steel=part(length,.047,.016,.125+length/2,0xdaedff);
-  const pos=steel.geometry.attributes.position;
-  for(let i=0;i<pos.count;i++)if(pos.getX(i)>0)pos.setY(i,pos.getY(i)*.08+.023);
-  steel.geometry.computeVertexNormals();
-  part(length*.7,.008,.019,.125+length*.35,short?0x916aef:0xe5374d);
-  return weapon;
+// A thin grazing highlight separates hair, sleeves and boots from the stage.
+// Compress highlights so bright cloth keeps its folds under the key light.
+function fighterLight(shader){
+  shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+    float edge = 1.0 - abs(normal.z);
+    float rim = edge*edge * (0.24 + 0.76*smoothstep(-0.35,0.6,normal.y));
+    float lightFabric = smoothstep(0.18,0.64,dot(diffuseColor.rgb,vec3(0.21,0.72,0.07)));
+    outgoingLight += vec3(0.14,0.17,0.23) * rim * (1.0-lightFabric);
+    outgoingLight *= 1.0 - 0.55 * lightFabric * smoothstep(0.35,0.91,edge);
+    vec3 bright = max(outgoingLight - 0.68, vec3(0.0));
+    outgoingLight -= bright * (bright / (bright + 0.32));
+    #include <opaque_fragment>
+  `);
 }
 function fighter(gltf,id,clip){
   const body=gltf.scene,group=new T.Group(),bones={};
@@ -32,7 +31,13 @@ function fighter(gltf,id,clip){
     if(!m.isMesh)return;
     m.frustumCulled=false;
     const mat=m.material;
-    mat.roughness=.87;
+    mat.roughness=/HAIR/.test(mat.name)?.64:.82;
+    if(mat.map){
+      mat.map.minFilter=T.LinearMipmapLinearFilter;
+      mat.map.generateMipmaps=true;
+      mat.map.anisotropy=4;
+    }
+    if(!/Eye|Brow|Mouth/.test(mat.name))mat.onBeforeCompile=fighterLight;
     if(mat.transparent){mat.depthWrite=false;mat.alphaTest=.05;}
     if(mat.name.includes('Highlight'))m.renderOrder=3;
     if(mat.name.includes('Brow')||mat.name.includes('Eyeline'))m.renderOrder=2;
@@ -50,6 +55,7 @@ function fighter(gltf,id,clip){
     thigh:bone('UpperLeg',side),shin:bone('LowerLeg',side),foot:bone('Foot',side)
   }));
   for(const [name,b] of Object.entries(bones)){
+    if(id===0&&name.startsWith('J_Bip_R_'))continue;
     if(/(Index|Middle|Ring|Little)\d$/.test(name))b.rotateZ((name.includes('_L_')?-1:1)*(id===2?.25:1.1));
   }
   // Wrap the thumb across the curled index finger instead of leaving it in T-pose.
@@ -62,12 +68,14 @@ function fighter(gltf,id,clip){
       bone('Thumb3',side).rotation.set(0,s*.59,0);
     }
   }
-  const weapon=(id===0||id===3)?blade(id===3):null;
+  if(id===0)wrapFingers(bone);
+  const weapon=(id===0||id===3)?makeWeapon(id===3):null;
   if(weapon)group.add(weapon);
   const tmp=new T.Vector3(), tip=new T.Vector3();
   const rest=new Map();
   for(const b of Object.values(bones))rest.set(b,b.quaternion.clone());
-  const motion=clip?miroMotion(clip,bones,rest):null;
+  const motion=id===1&&clip?miroMotion(clip,bones,rest):null;
+  const sword=id===0&&clip?.cuts?swordMotion(clip,bones,rest):null;
   function rotate(b,x=0,y=0,z=0){
     b.quaternion.copy(rest.get(b));b.rotateY(y);b.rotateX(x);b.rotateZ(z);
   }
@@ -113,16 +121,18 @@ function fighter(gltf,id,clip){
     if(weapon){
       // Stow the blade while the hands support the body.
       weapon.scale.setScalar(1-ease(tuck*1.4));
-      weapon.position.copy(arms[1].hand.localToWorld(tmp.set(-.073,-.025,.006)));
-      weapon.rotation.set(0,.08,id===3?-1.46:1.47);
+      weapon.rotation.set(0,.08,id===3?-1.46:1.47,id===0?'YZX':'XYZ');
+      if(id===0)seatJian(arms[1].hand,weapon);
+      else weapon.position.copy(arms[1].hand.localToWorld(tmp.set(-.073,-.025,.006)));
     }
     arms[0].hand.getWorldPosition(tip);
   }
   // Poses are evaluated from the simulation clock so hit-stop also freezes the rig.
   function pose(p,t,ko,won,portrait,rival){
     motion?.reset();
-    const a=p.attack,kind=a?.key,heavy=kind==='heavy',special=kind==='skill'||kind==='ult';
-    const ultimate=kind==='ult';
+    sword?.reset();
+    const a=p.attack,kind=a?.key,special=kind==='skill'||kind==='ult';
+    const ultimate=kind==='ult',skill=kind==='skill';
     const form=a?.form,sweep=form==='sweep',flying=form==='flying';
     const parrying=form==='intercept',lunging=form==='lunge'||id===1&&kind==='skill';
     const rising=form==='uppercut'||id===1&&kind==='ult';
@@ -130,10 +140,14 @@ function fighter(gltf,id,clip){
     const hurt=ko||!p.stun?0:sin(PI*.65*p.stun/p.stunMax)*(.14+.86*ease((p.stunMax-p.stun)/3));
     const breath=sin(t*.056+id),step=p.walk?sin(p.stride):0;
     const wind=a?ease(a.t/(a.m.wind*.62)):0;
-    const snap=ultimate?.76:.6;
+    const snap=ultimate?.76:skill?.69:.6;
     const release=a?ease((a.t-a.m.wind*snap)/(a.m.wind*(1-snap))):0;
     const recover=a?ease((a.t-a.m.wind-a.m.active)/(a.m.recovery*.88)):0;
-    const strike=release*(1-recover),load=wind*(1-release);
+    const close=rival?ease((225-rival.distance)/75):0;
+    const guardAngle=guard?1.33:.07+.02*close;
+    const cut=id===0&&a?swordSample(a,guardAngle):null;
+    const spin=cut&&kind==='heavy'?spinSample(a):null;
+    const strike=cut?cut[1]:release*(1-recover),load=cut?cut[0]:wind*(1-release);
     const kick=!!a?.kickGap;
     // Chamber, extend and re-chamber before lowering the foot. Keep the thigh
     // tracking the opponent in the arena plane as the hip turns.
@@ -142,24 +156,26 @@ function fighter(gltf,id,clip){
     const jab=kind==='light'&&a.follow%2===0&&id!==0&&id!==3&&!lunging&&form!=='riposte';
     const low=id===3?.18:0,duck=ease(p.duck||0);
     const twist=kick?.18:jab?-.28:.64;
-    body.rotation.set(0,portrait?.39:1.02,0,'ZXY');
+    body.rotation.set(0,portrait?.39:1.02-(spin?.hips??0),0,'ZXY');
     body.position.set(0,0,0);
     if(weapon)weapon.scale.setScalar(1);
     if(p.roll&&!ko&&!won){
       motion?.apply(p,t,false,false,true);
       rollPose(p.roll);return;
     }
-    const gather=ultimate?load*(id===3?1:id===2?.25:.6):0;
+    const enter=a?.previousCut?ease(a.t/5):1;
+    const gather=ultimate?load*(id===3?1:id===2?.25:.6):skill?load*(id===3?1:.55):0;
+    const slip=skill&&id===3?load+.72*strike:0;
     const sink=sweep?chamber:parrying?wind*(1-recover):rising?load*.7:0;
     const stumble=p.reaction==='sweep'?hurt:0;
     const recoil=p.reaction==='uppercut'?.53:p.reaction==='roundhouse'?.42:.23;
-    const hipTurn=(strike-load*.6)*twist*.43+(sweep?.39*strike:0);
+    const hipTurn=cut?cut[7]:(strike-load*.6)*twist*.43+(sweep?.39*strike:0);
     rotate(hips,0,hipTurn);
     rotate(spine,.08+low+duck*.53+run*.65+guard*.14+.012*breath-hurt*(recoil+.11)+strike*(kick?-.36:.23)+load*.11+
-      sink*.32+stumble*.64+(lunging?.34*strike:rising?-.44*strike:0),
+      slip*.50+sink*.32+stumble*.64+(lunging?.34*strike:rising?-.44*strike:0),
       -.22+twist*(strike*.58-load*.47),ko?.38:0);
     rotate(chest,ultimate?(id===3?.31*strike:-.16*load):0,
-      -.10+step*.12+(ultimate&&id!==2?.4*(strike-load):0));
+      -.10+step*.12+(ultimate&&id!==2?.4*(strike-load)*enter:0));
     rotate(head,.026-breath*.014+.15*guard-hurt*recoil-duck*.41-sink*.3,portrait?-.15:.48-twist*(strike*.75-load*.6));
     for(const strand of hair){
       rotate(strand,.027*breath+.085*(run+hurt)-.048*strike,.018*step);
@@ -171,15 +187,27 @@ function fighter(gltf,id,clip){
       const jizo=id===2;
       let pitch=front?.71:.29,bend=front?1.43:1.96;
       let spread=front?.21:.35,yaw=front?.06:.73;
-      if(id===0&&!front){pitch=.22;bend=1.10;spread=.47;}
+      if(id===0&&!front){pitch=portrait?.69:.22;bend=1.10;spread=.47;}
+      if(id===0&&portrait&&front){pitch=.24;bend=1.17;}
       if(id===1){pitch+=front?.13:.22;bend+=.04;}
       if(id===2){pitch=front?.93:.23;bend=front?.72:1.13;}
-      if(id===3){pitch=front?.76:-.43;bend=front?.9:.58;}
+      if(id===3){pitch=front?1.04:.73;bend=front?1.53:1.39;}
       if(id===4){pitch+=.12;bend-=.18;}
       pitch+=.02*breath-.16*s*step;
       pitch=mix(pitch,.82,guard);bend=mix(bend,1.85,guard);spread=mix(spread,.14,guard);
-      if(attacking){
-        pitch=mix(pitch,id===0&&heavy?2.7:-.62,load);
+      if(cut){
+        if(front){
+          // Draw the free hand back as the sword shoulder comes forward.
+          pitch+=.18*load-.58*strike;
+          bend+=.32*strike;
+        }else{
+          pitch=cut[2]+.02*breath;
+          bend=cut[3]+.34*close*strike;
+          yaw-=.67*strike;
+          spread-=.32*strike;
+        }
+      }else if(attacking){
+        pitch=mix(pitch,-.62,load);
         bend=mix(bend,1.85,load);
         pitch=mix(pitch,1.73+(special?.17:0),strike);
         bend=mix(bend,.12,strike);
@@ -188,9 +216,15 @@ function fighter(gltf,id,clip){
       }else if(kick||special&&id===2){
         pitch=mix(pitch,front?.97:-.98,strike);bend=mix(bend,.54,strike);
       }
-      if(ultimate&&id===0&&!front){
-        pitch=mix(pitch,2.69,load);bend=mix(bend,.75,load);
-        pitch=mix(pitch,1.39,strike);bend=mix(bend,.47,strike);
+      if(skill&&id===2){
+        pitch=mix(pitch,front?.38:2.47,load);
+        pitch=mix(pitch,front?1.12:.88,strike);
+        bend=mix(bend,front?1.26:.22,strike);
+      }
+      if(skill&&id===3){
+        pitch=mix(pitch,front?.62:-1.21,load);
+        pitch=mix(pitch,front?-.82:1.71,strike);
+        bend=mix(bend,.27,strike);
       }
       if(ultimate&&id===2){
         pitch=mix(pitch,2.31+(.25*s),load);bend=mix(bend,.86,load);
@@ -255,12 +289,32 @@ function fighter(gltf,id,clip){
         knee=mix(knee,front?1.32:.22,strike);
         lift=mix(lift,front?1.17:-.75,strike);
       }
-      if(ultimate&&!kick){
+      if(cut&&!air){
+        // Keep the lead knee tracking over the toes as the rear heel pivots.
+        legYaw-=hipTurn*(front?.87:.54);
+      }
+      if(cut&&!air&&!special){
+        // Pick up the rear foot to make space, then drive onto the front knee.
+        const retreat=a.step?sin(PI*min(1,a.t/Math.floor(a.m.wind*.56))):0;
+        const drive=strike*(kind==='heavy'||a.follow===2?.95:.64);
+        lift=mix(lift,front?.94:-.51,drive);
+        knee=mix(knee,front?1.23:.23,drive);
+        if(!front){knee+=.53*retreat;lift+=.19*retreat;}
+      }
+      if(spin&&!air){
+        // Draw the stance in around the pivot. Lift the trailing heel and
+        // open back out just before the blade meets the opponent.
+        const tuck=ease(spin.u/.45)*(1-ease((spin.u-.55)/.43));
+        lift=mix(lift,front?.32:.59,tuck);
+        knee=mix(knee,front?.56:1.48,tuck);
+        spreadLeg*=1-.62*tuck;
+      }
+      if((ultimate||skill)&&!kick){
         lift=mix(lift,front?1.38:.68,gather);
         knee=mix(knee,1.92,gather);
         if(id===3||id===0){
-          lift=mix(lift,front?1.19:-.58,strike);
-          knee=mix(knee,front?1.39:.31,strike);
+          lift=mix(lift,front?1.19+.34*slip:-.58,strike*enter);
+          knee=mix(knee,front?1.39+.59*slip:.31,strike*enter);
         }
       }
       if(ko){lift=front?1.4:.8;knee=front?1.5:2.2;}
@@ -268,9 +322,21 @@ function fighter(gltf,id,clip){
       rotate(shin,knee);
       rotate(foot,lift-knee+(air?.36:0)-(front?0:(sweep?.15:.64)*extension));
     }
+    if(cut&&!portrait&&!ko&&!won&&!p.stun){
+      sword?.apply(a);
+      turnIntoCut(spine,bone('UpperChest')||chest,head,cut[8],spin);
+    }
     if(motion){
       const weight=motion.apply(p,t,ko,won,portrait);
       body.rotation.y=mix(body.rotation.y,1.45,weight);
+    }
+    // Coil low into Iron Rush and drive the rear shoulder through the cross.
+    if(skill&&id===1&&motion){
+      spine.rotateX(.32*load+.09*strike);
+      arms[0].thigh.rotateX(-.43*load);
+      arms[0].shin.rotateX(.77*load);
+      arms[1].thigh.rotateX(-.27*load);
+      arms[1].shin.rotateX(.68*load);
     }
     for(const {foot} of arms){
       foot.updateWorldMatrix(true,false);
@@ -287,13 +353,53 @@ function fighter(gltf,id,clip){
       body.position.x=-min(75,max(0,room))*set*(1-reset)*height/heightPx;
     }
     if(weapon){
-      weapon.position.copy(arms[1].hand.localToWorld(tmp.set(-.073,-.025,.006)));
-      // Raise a resting blade into a vertical guard when fighters crowd each other.
-      const close=rival?ease((225-rival.distance)/75)*(1-strike-load):0;
-      const stance=id===3?-.8+(ultimate?1.45:.9)*strike:
-        .62+1.54*load-(ultimate?1.14:.84)*strike+guard*.67;
-      weapon.quaternion.setFromAxisAngle(new T.Vector3(0,0,1),mix(stance,id===3?-1.46:1.47,close));
-      weapon.rotateY(.08);
+      if(cut&&rival&&rival.distance>0){
+        // Leave enough blade between the guard and target on a crowded swing.
+        const {arm,elbow,hand}=arms[1];
+        const blocked=a.blocked??rival.guarding;
+        const room=(spin?min(rival.distance,rival.contact??rival.distance):rival.distance)-(blocked?40:18);
+        let reach=max(36,room-93,min(61,room-49));
+        if(spin){
+          const retract=ease((spin.u-.72)/.28)*(1-ease((spin.u-1.32)/.32));
+          reach=mix(reach,max(57,room-119),retract);
+        }
+        const blend=(a.follow?1:ease(a.t/5))*ease((a.m.total-a.t)/7);
+        fitStrike(arm,elbow,hand,reach*height/heightPx,false,blend);
+      }
+      if(id===0&&!portrait){
+        const hand=arms[1].hand;
+        hand.getWorldPosition(weapon.position);
+        // Turn the cutting plane in depth at close range. Keep the vertical
+        // travel of the tip and the full blade length, even on a short cut.
+        let angle=cut?cut[4]:guardAngle;
+        const scale=heightPx/height;
+        const blocked=a?.blocked??rival?.guarding;
+        const distance=rival?.distance??Infinity;
+        // Never extend into knockback. Release the distance constraint as
+        // the hilt comes home so idle guard resumes without a jump.
+        const limit=rival&&a?.contactDistance!=null?mix(min(distance,rival.contact??a.contactDistance),distance,
+          ease((a.t-a.cutImpact)/(a.m.total-a.cutImpact))):distance;
+        const room=limit-(blocked?40:18);
+        const reach=weapon.userData.tip.x*scale;
+        if(angle<0)angle=max(angle,-Math.asin(min(1,max(0,(weapon.position.y*scale-8)/reach))));
+        const available=reach*cos(angle);
+        const extension=cut?cut[6]:restingReach;
+        // Estimate from the wrist and refine once using the seated grip.
+        weapon.position.x+=.05;
+        for(let pass=0;pass<2;pass++){
+          const length=min(available*.99,room-weapon.position.x*scale);
+          const yaw=Math.acos(max(.23,min(.99,length/available-(1-extension)*.86)));
+          const [bearing,tilt]=spin?spinEdge(spin,yaw,angle):[-yaw,angle];
+          weapon.rotation.set(cut?cut[5]:.08,bearing,tilt,'YZX');
+          seatJian(hand,weapon);
+        }
+      }else{
+        const stance=-.8+(ultimate?1.45:skill?1.09:.9)*strike;
+        const angle=portrait?(id===3?1.03:.84):mix(stance,-.98,close*(1-strike-load));
+        weapon.rotation.set((id===3?-.12:.08)+.23*(strike-load),portrait&&id===0?.94:.075,angle,'ZYX');
+        if(id===0)seatJian(arms[1].hand,weapon);
+        else weapon.position.copy(arms[1].hand.localToWorld(tmp.set(-.073,-.025,.006)));
+      }
     }
     // The captured uppercut uses the left hand. The procedural fallback uses the right.
     const lead=rising&&clip?.uppercut?true:jab;
@@ -315,7 +421,7 @@ function fighter(gltf,id,clip){
       }
     }
     end.getWorldPosition(tip);
-    if(weapon)tip.addScaledVector(tmp.copy(axis).applyQuaternion(weapon.quaternion),id===0?.78:.26);
+    if(weapon)weapon.localToWorld(tip.copy(weapon.userData.tip));
   }
   return {group,draw(p,x,y,size,t,ko,won,portrait=false,rival){
     // Evaluate bones in meter space, then mirror the whole pose toward the rival.
@@ -331,10 +437,10 @@ window.loadFighters=async canvas=>{
   const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'});
   const scene=new T.Scene(), camera=new T.OrthographicCamera(0,1280,720,0,1,5000);
   camera.position.z=2300;
-  const sky=new T.HemisphereLight(0xfff8f4,0xe9d2f9,1.87);
-  const key=new T.DirectionalLight(0xffebd2,1.64);
-  key.position.set(4,7,6);
-  const rim=new T.DirectionalLight(0xffcfac,2.3);
+  const sky=new T.HemisphereLight(0xfff8f4,0xe9d2f9,1.68);
+  const key=new T.DirectionalLight(0xffebd2,2.15);
+  key.position.set(3,6,7);
+  const rim=new T.DirectionalLight(0xffcfac,2.65);
   rim.position.set(-3,5,-5);
   scene.add(sky,key,rim);
   const faces=[],models=[],loader=new GLTFLoader();

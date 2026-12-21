@@ -95,3 +95,44 @@ export function miroMotion(clip,bones,rest){
   }
   return {reset,apply};
 }
+
+// Animation-only sword clips overlay the one-handed guard. The hips and legs
+// stay planted. Transfer the recorded pelvis rotation to the spine instead.
+export function swordMotion(clip,bones,rest){
+  const joints=clip.bones.map(name=>bones[name]);
+  const [hips,spine]=joints;
+  const pose=new Quaternion(),next=new Quaternion(),turn=new Quaternion();
+  function reset(){
+    for(const b of joints)b.quaternion.copy(rest.get(b));
+  }
+  function layer(a,amount){
+    const contact=a.cutImpact??a.m.wind+1;
+    // Delay the captured rising cut until the wrist has cleared the low guard.
+    const u=a.t/contact;
+    const enter=a.key==='light'&&a.follow===1?smooth((u-.38)/.62):smooth(u/(a.key==='heavy'?.95:.64));
+    if(a.previousCut&&enter<1)layer(a.previousCut,amount*(1-enter));
+    // The opening and finishing thrusts use straight-line extension.
+    // Never reintroduce the overhead strike from an older motion file.
+    const key=a.key==='heavy'?'sweep':a.key==='light'&&a.follow===1?'cross':null;
+    const take=key&&clip.cuts[key];
+    if(!take)return;
+    const tail=Math.max(0,(a.t-contact)/(a.m.total-contact));
+    const weight=amount*enter*(1-smooth((tail-.28)/.72));
+    if(!weight)return;
+    const {impact,frames}=take;
+    const at=a.t<=contact?impact*a.t/contact:impact+(frames.length-1-impact)*tail;
+    const i=Math.floor(at),j=Math.min(i+1,frames.length-1);
+    for(let k=0;k<joints.length;k++){
+      const b=joints[k];
+      pose.fromArray(frames[i],4*k).slerp(next.fromArray(frames[j],4*k),at-i);
+      if(b===hips){
+        turn.copy(hips.quaternion).invert().multiply(pose);
+        continue;
+      }
+      if(b===spine)pose.premultiply(turn);
+      // Retain some of the authored extension for close-range blade clearance.
+      b.quaternion.slerp(pose,weight*(k<=3?.62:.88)).normalize();
+    }
+  }
+  return {reset,apply(a){if(a)layer(a,1);}};
+}

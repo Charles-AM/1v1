@@ -73,15 +73,23 @@ The local build strips unused morph targets, repacks textures and keeps the skel
 
 Check out a previous checkpoint in a separate directory with `git worktree add ../arc-restore <commit>`. The original two-character build at `6d6b885` runs directly from index.html. For a checkpoint with the five-fighter renderer, follow the local build instructions above.
 
-### Double back roll
+### Back roll
 
 In the five-fighter build, tap away from the opponent twice within 16 frames (about a quarter second). Use ← ← when facing right and → → when facing left. Local Player 2 uses A or D. A single tap or a held direction still walks.
 
-Two rolls take just under a second. The middle of each roll avoids ordinary light and heavy strikes. A sweep, skill or ultimate still connects if it reaches you. Near an arena edge, the fighter rolls once or shows **NO ROOM**. Training displays the recovery timer.
+Each double tap triggers one back roll lasting 0.6 seconds. The middle of the roll avoids ordinary light and heavy strikes. A sweep, skill or ultimate still connects if it reaches you. The roll shortens near the arena edge and shows **NO ROOM** at the wall. Training displays the recovery timer.
 
 ### Training and specials
 
 Each 3D fighter starts Training within striking range, with unlimited Focus. On desktop, click the named moves above the guide or use **I** for the 30 Focus skill and **O** for the 100 Focus ultimate. Local Player 2 uses **5** and **6**. On touch screens, use Skill or Ult. Press R to reset positions and T to toggle dummy attacks in Training.
+
+| Special | How to use it |
+| --- | --- |
+| Nari · Petal Step | Land a slash to automatically spring back. A block leaves Nari close. |
+| Miro · Iron Rush | Roll back once and press I as Miro stands. The rush removes 52 guard points on block. |
+| Jizo · Frost Pillar | Mark the ground under the opponent. The ice erupts there even if the opponent moves. |
+| Hikuto · Shadow Slip | Time the low approach to slip under a light strike. |
+| Yuzo · Rising Heel | Catch a jumping fighter and launch them with a rising kick. |
 
 Unarmed strikes use a two-joint adjustment for close contact. The hand or foot stops at the near side of the opponent or their guard. The simulation uses attack windows, distance and height for damage. Weapons and ranged effects use their own reach.
 
@@ -122,3 +130,34 @@ From the project directory on macOS, replace the animation folder below with you
 npm run build -- ..
 npm test
 ```
+
+### Nari sword motion playtest
+
+The local 3D build reads an optional `Nari.motion.json` alongside the character models. In Training, use J for a straight thrust, J again after it lands for a rising cut, then J for a lunging pierce or K for a spinning backhand slash. K also works on its own. Nari pivots, looks over her shoulder and brings the sword around into a high guard. Nari steps back when crowded, with a shorter retreat on J. A wall limits the step. The extra forward travel on a confirmed light combo lets her follow knockback.
+
+The current playtest adapts a rising section of Sword_Combo_A and the horizontal Sword_Sweep from [Quaternius Universal Animation Library 2](https://quaternius.com/packs/universalanimationlibrary2.html), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Use the [animation-only DEF skeleton conversion](https://github.com/marginsystems/the-lost-storm/blob/5f407c6f696de16d46b4bbe8dce62dd85b43cf63/public/models/animations/combat.glb) as input. The importer samples the original 30 Hz timeline and transfers eight torso and sword-arm joints into Nari’s rest pose. Only the two trimmed sequences go into the local build. Straight thrusts use the authored arm and blade trajectory. Earlier files with downward strikes skip those tracks.
+
+```sh
+node bake_sword.mjs ../Nari.vrm /path/to/combat.glb ../Nari.motion.json
+npm run build -- ..
+npm test
+```
+
+### Optional Mixamo replacement
+
+This alternative produces the same motion file. Keep a separate copy if you want to compare both versions. Use the same X Bot export settings as Miro. Mixamo labels several different clips “Sword And Shield Slash”. Check the description on each result and rename the files in a private folder before baking.
+
+| Description | Local filename | Input |
+| --- | --- | --- |
+| Sword And Shield Cross Slash | `Cross Slash.fbx` | J, J |
+| Sword And Shield Slash Combo (trim to a side cut) | `Slash Combo.fbx` | K |
+
+One clip is enough. The browser uses the authored sword animation for missing moves. The captured torso and right arm blend with Nari’s existing footwork and free hand. The game controls blade clearance, hit timing, combo windows and recovery.
+
+```sh
+/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python-exit-code 1 --python bake_nari.py -- ../Nari.vrm /path/to/sword-clips ../Nari.motion.json
+npm run build -- ..
+npm test
+```
+
+By default Blender centers a short section on maximum forward wrist extension. To adjust a clip, place a JSON array of three integers in a file beside it with the same stem, for example `Cross Slash.json`. The numbers specify the first, contact and last frames at 60 fps, counting from zero. Repeat the bake and build after changing the trim.
