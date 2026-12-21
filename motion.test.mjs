@@ -993,7 +993,7 @@ test('Miro guard, flying kick and hurt layers use finite normalized rotations',(
   }
 });
 
-test('Miro low sweep ignores captured hand flourish without changing leg and hip motion',()=>{
+test('Miro low kick uses neutral bones instead of the old sweeping capture',()=>{
   const names=['J_Bip_C_Hips','J_Bip_C_Spine','J_Bip_L_Hand','J_Bip_R_Shoulder','J_Bip_L_UpperLeg'];
   const flat=[0,0,0,1],rot=[0,Math.sin(.5),0,Math.cos(.5)];
   const idle=Array.from({length:30},()=>names.flatMap(()=>flat));
@@ -1005,5 +1005,17 @@ test('Miro low sweep ignores captured hand flourish without changing leg and hip
   p.attack={key:'heavy',form:'sweep',m,t:m.wind+1};
   motion.reset();motion.apply(p,0,false,false,false);
   for(const name of names.slice(2,4))assert(bones[name].quaternion.angleTo(new Quaternion())<1e-6);
-  for(const name of [names[0],names[4]])assert(bones[name].quaternion.angleTo(new Quaternion())>.9);
+  for(const name of [names[0],names[4]])assert(bones[name].quaternion.angleTo(new Quaternion())<1e-6);
+});
+
+test('Miro one-two is a complete two-punch combo without needing a third input',()=>{
+  for(const reverse of [true,false]){
+    const g=spar(138,reverse),hits=[];
+    for(let i=0;i<65;i++){
+      duel.step(g,i===0||i===6?{press:'light'}:{});
+      if(g.events.some(e=>e.type==='hit'))hits.push(g.p[0].attack.form);
+    }
+    assert.deepEqual(hits,['jab','cross']);
+    assert.equal(g.p[0].attack,null);
+  }
 });

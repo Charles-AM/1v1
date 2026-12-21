@@ -355,7 +355,7 @@ const Duel = (() => {
     }else if(a.form==='uppercut'){
       q.vy=12;q.y=Math.max(1,q.y);notice(p,'RISING FIST');
     }else if(a.form==='roundhouse')notice(p,'ROUNDHOUSE');
-    else if(a.form==='sweep')notice(p,'LEG SWEEP');
+    else if(a.form==='sweep')notice(p,'LOW KICK');
     q.meter=Math.min(100,q.meter+damage*.12);p.meter=Math.min(100,p.meter+(m.cost?0:damage*.21));
     if(p.id===4 && (key==='skill'||key==='ult')){
       q.vy=key==='ult'?15:10;

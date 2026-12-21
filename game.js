@@ -108,11 +108,11 @@
       // Ultimate contact is visual only. Keep the bespoke 3D impact and
       // preserve the classic edition's particle burst without a hit cue.
       if(hit&&e.key==='ult'&&ui.rig)continue;
-      if(e.key!=='ult'&&!quietSpecial){
+      if(e.key!=='ult'){
         if(hit){
           sound(181,37,.22,'sine',.29);
           sound(630,55,.13,'sawtooth',.053);
-          if(e.key==='skill'){
+          if(e.key==='skill'&&!quietSpecial){
             if(ui.rig)skillSound(g.p[e.side].id,true);
             else sound(136,28,.32,'triangle',.35);
           }
@@ -175,7 +175,7 @@
         localStorage.setItem('arc-clash-muted',ui.muted?'yes':'no');
       }catch{}
     }
-    sound(390,520,.095,'sine',.045);
+    if(!(ui.rig&&ui.game?.p[0]?.id===1&&(id==='skill'||id==='ult')))sound(390,520,.095,'sine',.045);
     if(id==='skill'||id==='ult'){
       if(ui.screen==='fight'&&ui.mode==='practice')inputs[0].press=id;
     }else if(id==='play'||id==='restart'){

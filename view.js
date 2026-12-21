@@ -240,7 +240,7 @@ function createView(canvas,layer,images){
       for(const p of g.p){
         const x=sx(p.x)+shake,y=camY-p.y*.89, f=roster[p.id],a=p.attack;
         ctx.save();ctx.translate(x,y);ctx.scale(p.face*zoom*(touch ? .88 : 1),zoom*(touch ? .88 : 1));
-        if(p.guarding){
+        if(p.guarding&&!(ui.rig&&p.id===1)){
           ctx.translate(0,68*p.duck);
           ctx.lineWidth=p.parry?7:4;ctx.strokeStyle=p.parry?white:f.glow;
           ctx.fillStyle=f.color+'29';ctx.beginPath();ctx.ellipse(48,-138,58,99,0,-1.49,1.49);
@@ -381,7 +381,7 @@ function createView(canvas,layer,images){
         text(back,66,608,22,gold,'left',false);
         text(!a.roll&&cooldown?'READY IN '+cooldown.toFixed(1)+'s':'BACK ROLL',145,609,16,a.roll?gold:white,'left',false);
         const hit=g.lastHit&&g.tick-g.lastHit.tick<110?g.lastHit:null;
-        const names={uppercut:'Rising fist',roundhouse:'Roundhouse',sweep:'Leg sweep',
+        const names={uppercut:'Rising fist',roundhouse:'Roundhouse',sweep:'Low kick',cross:'One-two',
           flying:'Flying kick',lunge:'Lunge',front:'Front kick',riposte:'Counter',skill:'Iron Rush',ult:'Mountain Breaker'};
         for(const x of [305,1004])path([[x,646],[x,696]],null,'#c9b4945e');
         text(f.karate?'ITTO-KAMI':f.name.toUpperCase(),65,656,17,gold,'left',false);
@@ -391,14 +391,14 @@ function createView(canvas,layer,images){
         const label=technique||swordMove||hit&&(f.karate?names[hit.form]:{skill:f.skill,ult:f.ultimate}[hit.form]);
         text(hit?(label||hit.form).toUpperCase()+'    +'+hit.damage+' DMG':'LAND A STRIKE',65,684,15,white,'left',false,0,223);
         const paths=f.techniques?f.techniques.map(([keys,form,name])=>
-          [form==='fade'&&a.face<0?'→ + K':keys,name.toUpperCase()]):f.karate?[['J   J   J','UPPERCUT'],['J   J   K','ROUNDHOUSE'],['↓ + K','SWEEP'],['↑ + K','FLYING KICK'],['→ → J','LUNGE'],['L + J','COUNTER']]:
+          [form==='fade'&&a.face<0?'→ + K':keys,name.toUpperCase()]):f.karate?[['J   J','ONE-TWO'],['J   J   J','UPPERCUT'],['J   J   K','ROUNDHOUSE'],['↓ + K','LOW KICK'],['↑ + K','FLYING KICK'],['→ → J','LUNGE'],['L + J','COUNTER']]:
           f.sword?[['J','THRUST'],['J   J','RISING CUT'],['J   J   J','PIERCE'],['K','SPIN SLASH'],['L','GUARD'],['U','DASH']]:
           [['J','LIGHT'],['K','HEAVY'],['L','GUARD'],['U','DASH'],['↑','JUMP'],['↓','DUCK']];
         paths.forEach(([keys,label],i)=>{
-          const x=356+117*i;
-          const lit=hit&&(f.karate?(['uppercut','roundhouse','sweep','flying','lunge','riposte'][i]===hit.form||
-            i<2&&['jab','cross'].includes(hit.form)):(technique||swordMove||hit.form).toUpperCase()===label);
-          text(f.karate&&i===4&&a.face<0?'← ← J':keys,x,656,18,lit?gold:white,'center',false);
+          const x=f.karate?355+98*i:356+117*i;
+          const lit=hit&&(f.karate?(['cross','uppercut','roundhouse','sweep','flying','lunge','riposte'][i]===hit.form||
+            i===0&&hit.form==='jab'):(technique||swordMove||hit.form).toUpperCase()===label);
+          text(f.karate&&i===5&&a.face<0?'← ← J':keys,x,656,18,lit?gold:white,'center',false);
           text(label,x,684,13,lit?gold:'#c3c5c6','center',false);
         });
         const reset=link('reset',1005,630,216,33,'Reset training positions');

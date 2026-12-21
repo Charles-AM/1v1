@@ -440,7 +440,7 @@ function fighter(gltf,id,clip){
       body.rotation.y=mix(body.rotation.y,1.45,weight);
       // The captured boxing guard has a deep chin tuck. Lift the gaze
       // without adding rotation to the neck during a reaction.
-      if(!ko&&!won&&!p.stun)head.rotateX(-.24*weight*(1-.57*strike));
+      if(!ko&&!won&&!p.stun)head.rotateX(-.24*weight*(sweep?1:1-.57*strike));
     }
     if(neutral){
       // Offset the ribs and the hands from the pelvis, with the head
@@ -493,6 +493,19 @@ function fighter(gltf,id,clip){
       }
     }
     if(!portrait)blendPose(p,t,state);
+    // Miro's down-kick is a short lead-leg strike, not a full-body sweep.
+    // Keep the captured neutral guard and head orientation. Lift, extend low,
+    // re-chamber and return, with the rear leg supporting the body throughout.
+    if(id===1&&sweep&&motion&&!portrait){
+      const contact=a.m.wind+1,tail=max(0,(a.t-contact)/(a.m.total-contact));
+      const chamber=ease(a.t/(contact*.48))*(1-ease((tail-.55)/.45));
+      const drive=ease((a.t-contact*.48)/(contact*.52))*(1-ease(tail/.58));
+      const {foot}=arms[0];
+      foot.getWorldPosition(tmp);
+      const x=mix(54,146,drive)*unit;
+      const y=footY+mix(77,43,drive)*unit;
+      plantFoot(arms[0],x,y,tmp.z*.45,0,chamber);
+    }
     for(const {foot} of arms){
       foot.updateWorldMatrix(true,false);
       ground=min(ground,tmp.setFromMatrixPosition(foot.matrixWorld).y);
@@ -563,7 +576,7 @@ function fighter(gltf,id,clip){
     // The captured uppercut uses the left hand. The procedural fallback uses the right.
     const lead=rising&&clip?.uppercut?true:id===1&&form?form==='jab':jab;
     // The supplied low sweep uses the lead leg, unlike our original rear-leg sweep.
-    const capturedSweep=id===1&&form==='sweep'&&clip?.sweep;
+    const capturedSweep=id===1&&form==='sweep'&&motion;
     const limb=arms[lotus?(lotus.leg??0):capturedSweep?0:kick||!lead?1:0];
     const end=kick?limb.foot:limb.hand;
     const physical=!weapon&&a&&!parrying&&!(id===2&&special);

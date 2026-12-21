@@ -131,17 +131,18 @@ Pick Miro as Player 1 in Training. He starts within jab range. Tap the keys in s
 
 | Input | Technique |
 | --- | --- |
+| J, J | One-two jab and cross. Stop here for a quick combination. |
 | J, J, J | Jab, cross, rising uppercut. Launches the opponent. |
 | J, J, K | Jab, cross, roundhouse. Creates distance. |
 | K | Front kick |
-| Down + K | Low sweep. A jumping rival avoids it. |
+| Down + K | Simple low kick. A jumping rival avoids it. |
 | Up then K | Flying kick |
 | Double-tap toward the opponent, then J | Lunging punch |
 | Hold L and tap J just before a close strike | Intercept and counter |
 | I or J, J, I | Iron Rush. Drive forward with a straight punch. |
 | O or J, J, O | Mountain Breaker. Launch a rival with a rising blow. |
 
-The five-fighter build prefers the private `Miro.grounded.motion.json` beside the VRM files, falling back to `Miro.motion.json`. The grounded motion pack adds independent clips for front kick, sweep, flying kick, lunge, intercept, counter, Iron Rush, guard, and three hit reactions. Existing jab, cross, uppercut and roundhouse clips use the updated grounded takes. Mountain Breaker still uses the rising uppercut. Walking, dash, duck, normal jump, roll and finish poses retain the current procedural animation and contact constraints. Both private motion files are excluded from git. No motion file means procedural poses throughout.
+The five-fighter build prefers the private `Miro.grounded.motion.json` beside the VRM files, falling back to `Miro.motion.json`. The grounded motion pack adds independent clips for front kick, flying kick, lunge, intercept, counter, Iron Rush, guard, and three hit reactions. Existing jab, cross, uppercut and roundhouse clips use the updated grounded takes. Mountain Breaker still uses the rising uppercut. The low kick uses a neutral captured guard with a short procedural lead-leg strike instead of the old sweep clip. Walking, dash, duck, normal jump, roll and finish poses retain the current procedural animation and contact constraints. Both private motion files are excluded from git. No motion file means procedural poses throughout.
 
 ### Rebuilding the local motion file
 

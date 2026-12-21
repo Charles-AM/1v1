@@ -81,7 +81,7 @@ test('ultimate charge is audible and the contact frame is silent in both builds'
   }
 });
 
-test('Miro I and O are silent from charge through contact; normal strikes still sound',()=>{
+test('Miro I has normal strike impact only; O stays silent',()=>{
   const fs=require('node:fs'),vm=require('node:vm');
   const source=fs.readFileSync(__dirname+'/game.js','utf8'),sounds=[],ducks=[];
   const ui={sparks:[],shake:0,rig:true};
@@ -90,9 +90,12 @@ test('Miro I and O are silent from charge through contact; normal strikes still 
   vm.runInContext(source.slice(source.indexOf('  function ultimateCharge'),source.indexOf('  const score='))+
     source.slice(source.indexOf('  function effects'),source.indexOf('  function release')),context);
   const play=(key,type)=>context.effects({p:[{id:1}],events:[{key,type,side:0,x:0,y:0}]});
-  for(const key of ['skill','ult'])for(const type of ['charge','swing','hit','block','parry'])play(key,type);
-  context.effects({p:[{id:0}],events:[{key:'skill',type:'parry',side:0,attackId:1}]});
+  for(const type of ['charge','swing','hit','block','parry'])play('ult',type);
+  for(const type of ['charge','swing'])play('skill',type);
   assert.equal(sounds.length,0);assert.equal(ducks.length,0);
+  play('skill','hit');const impact=sounds.splice(0);
+  play('light','hit');assert.deepEqual(sounds.splice(0),impact);
+  assert(impact.length>0);
   assert(!ui.sparks.some(s=>['#aed9ff','#528aff'].includes(s.color)));
   play('light','hit');play('heavy','swing');assert(sounds.length>0);
 });
