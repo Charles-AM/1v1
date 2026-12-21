@@ -28,12 +28,13 @@ async function full(){
     format:'iife',target:'es2020',legalComments:'inline'
   }).outputFiles[0].text;
   const models=await require('./prepare.cjs')(process.argv[2]);
-  const motion=path.resolve(process.argv[2],'Miro.motion.json');
+  const enhanced=path.resolve(process.argv[2],'Miro.grounded.motion.json');
+  const motion=fs.existsSync(enhanced)?enhanced:path.resolve(process.argv[2],'Miro.motion.json');
   if(fs.existsSync(motion)){
     const clip=JSON.parse(fs.readFileSync(motion,'utf8'));
     assert(clip.bones.length===20 && clip.idle.length>24 && clip.impact>=0 && clip.impact<clip.jab.length);
     assert([...clip.idle,...clip.jab].every(frame=>frame.length===80 && frame.every(Number.isFinite)));
-    for(const key of ['cross','uppercut','roundhouse']){
+    for(const key of ['cross','uppercut','roundhouse','front','sweep','flying','lunge','intercept','riposte','ironRush','guard','hurtHead','hurtBody','hurtUpper']){
       if(!clip[key])continue;
       const {frames,impact}=clip[key];
       assert(impact>0&&impact<frames.length-1&&frames.every(f=>f.length===80&&f.every(Number.isFinite)));

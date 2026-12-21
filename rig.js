@@ -440,7 +440,7 @@ function fighter(gltf,id,clip){
       body.rotation.y=mix(body.rotation.y,1.45,weight);
       // The captured boxing guard has a deep chin tuck. Lift the gaze
       // without adding rotation to the neck during a reaction.
-      head.rotateX(-.32*weight*(1-.57*strike));
+      if(!ko&&!won&&!p.stun)head.rotateX(-.24*weight*(1-.57*strike));
     }
     if(neutral){
       // Offset the ribs and the hands from the pelvis, with the head
@@ -473,7 +473,7 @@ function fighter(gltf,id,clip){
       head.rotateX((high?-.19:.18)*flinch);
     }
     // Coil low into Iron Rush and drive the rear shoulder through the cross.
-    if(skill&&id===1&&motion){
+    if(skill&&id===1&&motion&&!clip?.ironRush){
       spine.rotateX(.32*load+.09*strike);
       arms[0].thigh.rotateX(-.43*load);
       arms[0].shin.rotateX(.77*load);
@@ -561,8 +561,10 @@ function fighter(gltf,id,clip){
       }
     }
     // The captured uppercut uses the left hand. The procedural fallback uses the right.
-    const lead=rising&&clip?.uppercut?true:jab;
-    const limb=arms[lotus?(lotus.leg??0):kick||!lead?1:0];
+    const lead=rising&&clip?.uppercut?true:id===1&&form?form==='jab':jab;
+    // The supplied low sweep uses the lead leg, unlike our original rear-leg sweep.
+    const capturedSweep=id===1&&form==='sweep'&&clip?.sweep;
+    const limb=arms[lotus?(lotus.leg??0):capturedSweep?0:kick||!lead?1:0];
     const end=kick?limb.foot:limb.hand;
     const physical=!weapon&&a&&!parrying&&!(id===2&&special);
     if(physical&&rival&&rival.distance>0){

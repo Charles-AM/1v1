@@ -949,3 +949,46 @@ test('crystal geometry has finite normals and the mesh pool resets between frame
   draw([]);assert(!m.visible&&!n.visible);
   draw([c]);assert(m.visible&&!n.visible);assert.equal(scene.children.length,2);
 });
+
+test('grounded front kick chambers, holds through active frames and recovers',()=>{
+  const m=duel.moves[1].heavy,take={impact:46,frames:Array(89)};
+  const a={form:'front',m,t:0};
+  for(let t=0;t<=m.total;t++){
+    a.t=t;
+    const s=strikeSample(take,a);
+    assert(s.frame>=0&&s.frame<take.frames.length);
+    if(t>=m.wind+1&&t<=m.wind+m.active)assert.deepEqual(s,{frame:46,weight:1});
+    if(t===m.total)assert.equal(s.weight,0);
+  }
+});
+
+test('extended clips are selected independently without changing the older fallback',async()=>{
+  const {miroTake}=await import('./motion.mjs');
+  for(const form of ['front','sweep','flying','lunge','intercept','riposte','roundhouse']){
+    assert.equal(miroTake({riposte:{}},{form,key:'heavy'}),form);
+  }
+  assert.equal(miroTake({ironRush:{}},{key:'skill'}),'ironRush');
+  assert.equal(miroTake({},{key:'skill'}),'cross');
+  assert.equal(miroTake({},{key:'ult'}),'uppercut');
+  assert.equal(miroTake({},{form:'riposte',key:'light'}),'cross');
+});
+
+test('Miro guard, flying kick and hurt layers use finite normalized rotations',()=>{
+  const data=angles=>angles.map(a=>[0,0,0,1,0,0,0,1,Math.sin(a),0,0,Math.cos(a)]);
+  const take={impact:4,frames:data([0,.1,.2,.3,.4,.4,.2,.1,0])};
+  const c={...clip,front:take,flying:take,guard:take,hurtHead:take};
+  const bones=Object.fromEntries(c.bones.map(name=>[name,{name,quaternion:new Quaternion()}]));
+  const motion=miroMotion(c,bones,new Map(Object.values(bones).map(b=>[b,new Quaternion()])));
+  const p=duel.create('practice',1).p[0];
+  for(let i=0;i<60;i++){
+    p.guarding=i<12;
+    p.y=i>=12&&i<30?35:0;
+    p.attack=p.y?{key:'heavy',form:'flying',m:duel.fighters[1].karate.flying,t:i-12}:null;
+    p.stun=i>=30&&i<45?45-i:0;p.stunMax=15;
+    motion.reset();motion.apply(p,i,false,false,false);
+    for(const b of Object.values(bones)){
+      assert(b.quaternion.toArray().every(Number.isFinite));
+      assert(Math.abs(b.quaternion.length()-1)<1e-6);
+    }
+  }
+});

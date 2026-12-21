@@ -21,74 +21,106 @@ export function jabSample(clip,a){
 // Stretch anticipation and recovery independently so the strike peaks exactly
 // when the simulation checks contact. A held pose stays frozen during hit-stop.
 export function strikeSample(take,a){
-  const contact=a.m.wind+1,peak=take.impact;
-  const span=take.frames.length-1-peak;
-  if(a.t<=contact)return {frame:peak*a.t/contact,weight:smooth(a.t/(contact*.58))};
-  const tail=(a.t-contact)/(a.m.total-contact);
-  const travel=span*Math.min(1,tail*(a.form==='uppercut'?1.25:1));
-  return {frame:peak+travel,weight:1-smooth((tail-(a.form==='uppercut'?.27:.48))/(a.form==='uppercut'?.73:.52))};
+  const contact=a.m.wind+1,peak=take.impact,span=take.frames.length-1-peak;
+  const kick=!!a.kickGap||['front','roundhouse','sweep','flying'].includes(a.form);
+  const front=a.form==='front';
+  if(a.t<=contact){
+    const u=Math.max(0,Math.min(1,a.t/contact));
+    // Front kick chambers early; turning kicks accelerate through the pivot.
+    const travel=front?(u<.7?.8*u/.7:.8+.2*(u-.7)/.3):kick?smooth(u):u;
+    return {frame:peak*travel,weight:smooth(u/(front?.18:kick?.28:.58))};
+  }
+  // Keep the front kick extended during the active window, then re-chamber.
+  const hold=front?Math.max(0,a.m.active-1):0;
+  const tail=Math.max(0,Math.min(1,(a.t-contact-hold)/Math.max(1,a.m.total-contact-hold)));
+  const upper=a.form==='uppercut';
+  return {frame:peak+span*Math.min(1,tail*(upper?1.25:kick?.82:1)),
+    weight:1-smooth((tail-(upper?.27:kick?.4:.48))/(upper?.73:kick?.6:.52))};
 }
 
+// Optional new takes use the same bone order and local rotations as the original
+// private motion file. Older assets still work with procedural fallbacks.
+export function miroTake(clip,a){
+  if(!a)return null;
+  if(a.form==='jab'||(!a.form&&a.key==='light'&&a.follow%2===0))return 'jab';
+  if(a.key==='ult')return 'uppercut';
+  if(a.key==='skill')return clip.ironRush?'ironRush':'cross';
+  if(a.form==='riposte'&&!clip.riposte)return 'cross';
+  return a.form|| (a.key==='heavy'&&a.m?'front':null);
+}
+const fullLeg=new Set(['front','roundhouse','sweep','flying']);
 export function miroMotion(clip,bones,rest){
   const joints=clip.bones.map(name=>bones[name]);
   const idle=clip.idle,jab=clip.jab,period=idle.length-12;
   const q=new Quaternion(),next=new Quaternion(),punch=new Quaternion();
   const hipCorrection=new Quaternion(),stance=new Quaternion();
   const previous=joints.map(()=>new Quaternion()),from=joints.map(()=>new Quaternion());
-  let lastPlayer,lastTick,lastAttack,changed=-100,blend=0;
+  let lastPlayer,lastTick,lastAttack,lastMode,changed=-100,blend=0,lastSample=null;
   function reset(){
     for(const bone of joints)bone.quaternion.copy(rest.get(bone));
   }
   function apply(p,t,ko,won,portrait){
-    if(portrait){lastPlayer=null;return 0;}
-    const a=p.attack;
-    const lead=a?.form==='jab'||(!a?.form&&a?.key==='light'&&a.follow%2===0);
-    const motionName=a?.key==='ult'?'uppercut':a?.key==='skill'||a?.form==='riposte'?'cross':a?.form;
-    const take=clip[motionName];
-    const walk=!a&&p.walk;
-    const enabled=!ko&&!won&&!p.stun&&!p.dash&&!p.guarding&&!p.duck&&!p.y&&
-      (lead||take?.frames||!a);
+    if(portrait){lastPlayer=null;lastSample=null;return 0;}
+    const a=p.attack,name=miroTake(clip,a),lead=name==='jab';
+    const take=clip[name],walk=!a&&p.walk;
+    const hurt=p.stun&&!p.roll&&!ko&&!won&&(
+      ['uppercut','roundhouse'].includes(p.reaction)?clip.hurtUpper||clip.hurtHead:
+      ['body','sweep'].includes(p.reaction)?clip.hurtBody||clip.hurtHead:clip.hurtHead);
+    const guard=!a&&!p.stun&&!p.dash&&!p.duck&&!p.y&&p.guarding&&clip.guard;
+    const active=!ko&&!won&&!p.roll&&!p.stun&&!p.dash&&!p.guarding&&!p.duck&&
+      (!p.y||name==='flying')&&(lead||take?.frames||!a);
+    const mode=ko||won?null:hurt?'hurt':guard?'guard':active?name||'idle':null;
+    const enabled=!!mode;
     if(p!==lastPlayer||t<lastTick){
-      blend=enabled?1:0;changed=-100;
-    }
-    else{
-      if(a!==lastAttack&&a?.follow&&blend>0){
-        changed=t;
-        previous.forEach((q,i)=>from[i].copy(q));
+      blend=enabled?1:0;changed=-100;lastSample=null;
+    }else{
+      if((a!==lastAttack&&a?.follow||mode!==lastMode&&mode&& !a)&&blend>0){
+        changed=t;previous.forEach((q,i)=>from[i].copy(q));
       }
       const amount=(t-lastTick)/(enabled?5:4);
       blend=enabled?Math.min(1,blend+amount):Math.max(0,blend-amount);
     }
-    lastPlayer=p;lastTick=t;lastAttack=a;
-    if(blend===0)return 0;
+    lastPlayer=p;lastTick=t;lastAttack=a;lastMode=mode;
+    if(blend===0){lastSample=null;return 0;}
     const tick=t%period,wrap=smooth((tick-period+12)/12);
-    const sample=lead?jabSample(clip,a):take?.frames?strikeSample(take,a):null;
-    const frames=take?.frames||jab;
-    const frame=sample?Math.floor(sample.frame):0;
+    let sample=null,frames=jab,motionName=mode;
+    if(mode==='hurt'){
+      frames=hurt.frames;
+      const age=Math.max(0,p.stunMax-p.stun),u=Math.min(1,age/Math.max(1,p.stunMax));
+      sample={frame:age<=4?hurt.impact*age/4:hurt.impact+(frames.length-1-hurt.impact)*Math.max(0,(u-.15)/.85),
+        weight:1-smooth((u-.72)/.28)};
+      if(hurt===clip.hurtUpper)motionName='hurtUpper';
+    }else if(mode==='guard'){
+      frames=guard.frames;
+      // Settle on the raised guard rather than looping its entry animation.
+      sample={frame:guard.impact+Math.sin(t*.075)*Math.min(3,guard.impact,frames.length-1-guard.impact),weight:1};
+    }else if(active&&lead){sample=jabSample(clip,a);}
+    else if(active&&take?.frames){frames=take.frames;sample=strikeSample(take,a);}
+    if(enabled)lastSample={sample,frames,motionName};
+    else if(lastSample)({sample,frames,motionName}=lastSample);
+    const frame=sample?Math.max(0,Math.min(frames.length-1,Math.floor(sample.frame))):0;
     for(let i=0;i<joints.length;i++){
-      const bone=joints[i],offset=4*i;
+      const bone=joints[i],offset=4*i,leg=/Leg|Foot/.test(bone.name);
       q.fromArray(idle[tick+12],offset);
       if(wrap)q.slerp(next.fromArray(idle[tick-period+12],offset),wrap);
-      // Open the guard toward the side camera and keep the rear hand visible.
-      q.slerp(next.fromArray(jab[0],offset),.56);
+      if(i!==0&&!leg)q.slerp(next.fromArray(jab[0],offset),.56);
       if(sample){
         punch.fromArray(frames[frame],offset).slerp(next.fromArray(frames[Math.min(frame+1,frames.length-1)],offset),sample.frame-frame);
-        const guard=motionName==='uppercut'&&/J_Bip_R_(Shoulder|UpperArm|LowerArm|Hand)/.test(bone.name);
-        if(!guard)q.slerp(punch,sample.weight);
+        const keepGuard=motionName==='uppercut'&&/J_Bip_R_(Shoulder|UpperArm|LowerArm|Hand)/.test(bone.name);
+        if(!keepGuard)q.slerp(punch,sample.weight);
       }
-      // The boxing clip steps nearly a meter while the game advances a few pixels.
-      // Keep the opening stance under both clips and pass hip twist into the spine.
-      const leg=/Leg|Foot/.test(bone.name);
       if(i===0||leg){
-        const transfer=motionName==='roundhouse'?1:motionName==='uppercut'?.64:.12;
-        stance.fromArray(jab[0],offset).slerp(q,.12+(transfer-.12)*(sample?.weight||0));
+        // Preserve the full turning/chamber motion for kicks. For punches
+        // keep the base stable and pass the remaining hip twist to the spine.
+        const transfer=fullLeg.has(motionName)?1:motionName==='uppercut'?.74:
+          motionName==='guard'?.62:motionName==='hurtUpper'?.7:motionName==='hurt'?.45:
+          motionName==='idle'?.9:motionName==='lunge'||motionName==='ironRush'?.45:.12;
+        stance.fromArray(jab[0],offset).slerp(q,.12+(transfer-.12)*(sample?.weight??1));
         if(i===0)hipCorrection.copy(stance).invert().multiply(q);
         q.copy(stance);
-      }else if(i===1){
-        q.premultiply(hipCorrection);
-      }
+      }else if(i===1)q.premultiply(hipCorrection);
       if(t-changed<4)q.slerp(from[i],1-smooth((t-changed+1)/5));
-      bone.quaternion.slerp(q,smooth(blend)*(walk&&leg?.12:1)).normalize();
+      bone.quaternion.slerp(q,smooth(blend)*(walk&&leg?0:1)).normalize();
       previous[i].copy(bone.quaternion);
     }
     return smooth(blend);

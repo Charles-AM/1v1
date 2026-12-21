@@ -141,7 +141,7 @@ Pick Miro as Player 1 in Training. He starts within jab range. Tap the keys in s
 | I or J, J, I | Iron Rush. Drive forward with a straight punch. |
 | O or J, J, O | Mountain Breaker. Launch a rival with a rising blow. |
 
-The five-fighter build optionally reads `Miro.motion.json` beside the VRM files. Miro uses captured motion for idle, jab, cross, uppercut and roundhouse. His counter and Iron Rush reuse the cross. Mountain Breaker uses the rising uppercut. The other techniques use procedural poses. The simulation controls movement, contact and recovery. A build without the motion file uses procedural poses throughout.
+The five-fighter build prefers the private `Miro.grounded.motion.json` beside the VRM files, falling back to `Miro.motion.json`. The grounded motion pack adds independent clips for front kick, sweep, flying kick, lunge, intercept, counter, Iron Rush, guard, and three hit reactions. Existing jab, cross, uppercut and roundhouse clips use the updated grounded takes. Mountain Breaker still uses the rising uppercut. Walking, dash, duck, normal jump, roll and finish poses retain the current procedural animation and contact constraints. Both private motion files are excluded from git. No motion file means procedural poses throughout.
 
 ### Rebuilding the local motion file
 
