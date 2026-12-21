@@ -316,7 +316,7 @@ const Duel = (() => {
       jab:192,cross:215,uppercut:244,roundhouse:174,sweep:36,front:193,
       flying:74,lunge:172,riposte:215}[a.form]??(fighters[p.id].karate?(key==='ult'?244:215):145);
     const y=shot?.height??a.special?.height??(key==='ult'&&fighters[p.id].lotus?174:height);
-    const impact={key,x:shot?.x??q.x-dir*(q.guarding?46:24),
+    const impact={key,attackId:p.id,x:shot?.x??q.x-dir*(q.guarding?46:24),
       y:shot?shot.base+y:clamp(p.y+y,q.y+26,q.y+250),projectile:!!shot};
     if(q.attack?.form==='intercept'&&q.attack.t<q.attack.m.wind&&
        (key==='light'||key==='heavy')&&Math.abs(q.x-p.x)<=170){

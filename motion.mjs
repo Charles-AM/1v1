@@ -106,7 +106,10 @@ export function miroMotion(clip,bones,rest){
       if(i!==0&&!leg)q.slerp(next.fromArray(jab[0],offset),.56);
       if(sample){
         punch.fromArray(frames[frame],offset).slerp(next.fromArray(frames[Math.min(frame+1,frames.length-1)],offset),sample.frame-frame);
-        const keepGuard=motionName==='uppercut'&&/J_Bip_R_(Shoulder|UpperArm|LowerArm|Hand)/.test(bone.name);
+        // The sweep capture includes a distracting hand reach toward the floor.
+        // Hold both arms in a compact guard while the hips and lead leg sweep.
+        const keepGuard=(motionName==='sweep'&&/_(Shoulder|UpperArm|LowerArm|Hand)$/.test(bone.name))||
+          (motionName==='uppercut'&&/J_Bip_R_(Shoulder|UpperArm|LowerArm|Hand)/.test(bone.name));
         if(!keepGuard)q.slerp(punch,sample.weight);
       }
       if(i===0||leg){

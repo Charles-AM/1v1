@@ -992,3 +992,18 @@ test('Miro guard, flying kick and hurt layers use finite normalized rotations',(
     }
   }
 });
+
+test('Miro low sweep ignores captured hand flourish without changing leg and hip motion',()=>{
+  const names=['J_Bip_C_Hips','J_Bip_C_Spine','J_Bip_L_Hand','J_Bip_R_Shoulder','J_Bip_L_UpperLeg'];
+  const flat=[0,0,0,1],rot=[0,Math.sin(.5),0,Math.cos(.5)];
+  const idle=Array.from({length:30},()=>names.flatMap(()=>flat));
+  const capture=names.flatMap(()=>rot);
+  const data={bones:names,idle,jab:idle,impact:5,sweep:{frames:Array.from({length:20},()=>capture),impact:8}};
+  const bones=Object.fromEntries(names.map(name=>[name,{name,quaternion:new Quaternion()}]));
+  const motion=miroMotion(data,bones,new Map(Object.values(bones).map(b=>[b,new Quaternion()])));
+  const p=duel.create('practice',1).p[0],m=duel.fighters[1].karate.sweep;
+  p.attack={key:'heavy',form:'sweep',m,t:m.wind+1};
+  motion.reset();motion.apply(p,0,false,false,false);
+  for(const name of names.slice(2,4))assert(bones[name].quaternion.angleTo(new Quaternion())<1e-6);
+  for(const name of [names[0],names[4]])assert(bones[name].quaternion.angleTo(new Quaternion())>.9);
+});

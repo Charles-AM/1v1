@@ -90,10 +90,11 @@
     ui.shake*=-.65;
     if(g.phase==='intro'&&g.delay===40)sound(560,140,.38,'triangle',.2);
     for(const e of g.events){
-      if(e.type==='swing'&&e.key!=='ult')sound(490,45,.135,'triangle');
+      const quietSpecial=!!ui.rig&&(e.attackId??g.p[e.side]?.id)===1&&(e.key==='skill'||e.key==='ult');
+      if(e.type==='swing'&&e.key!=='ult'&&!quietSpecial)sound(490,45,.135,'triangle');
       if(e.type==='roll')sound(124,43,.22,'triangle',.12);
       if(e.type==='dash')sound(172,55,.16,'triangle');
-      if(e.type==='charge'){
+      if(e.type==='charge'&&!quietSpecial){
         if(e.key==='ult')score.duck(.95);
         if(e.key==='ult'&&ui.rig)ultimateCharge(g.p[e.side].id);
         else if(ui.rig)skillSound(g.p[e.side].id,false);
@@ -107,7 +108,7 @@
       // Ultimate contact is visual only. Keep the bespoke 3D impact and
       // preserve the classic edition's particle burst without a hit cue.
       if(hit&&e.key==='ult'&&ui.rig)continue;
-      if(e.key!=='ult'){
+      if(e.key!=='ult'&&!quietSpecial){
         if(hit){
           sound(181,37,.22,'sine',.29);
           sound(630,55,.13,'sawtooth',.053);
@@ -119,9 +120,9 @@
       }
       // The projectile leaves its own debris at the collision point.
       if(e.projectile)continue;
-      const power=hit&&(e.key==='skill'||e.key==='ult');
+      const power=hit&&(e.key==='skill'||e.key==='ult')&&!quietSpecial;
       const colors=power?['#ffffff',Duel.fighters[g.p[e.side].id].glow,Duel.fighters[g.p[e.side].id].color]:
-        ['#fffde6',hit?'#ffab37':'#98f2ff','#fff8ce'];
+        ['#fffde6',hit||quietSpecial?'#ffab37':'#98f2ff','#fff8ce'];
       const physical=ui.rig&&hit&&!power;
       const count=reduced?5:physical?(e.key==='heavy'?16:9):31;
       for(let i=0;i<count;i++){

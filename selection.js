@@ -72,6 +72,7 @@ function selection(ui,ctx,images,layer,tools){
 // clock drives the expanding hit effect, even while the pose is held.
 function skillArt(ctx,p,f,path,hx,hy,reduced){
   const a=p.attack,{m,t,landed}=a,id=p.id;
+  if(id===1)return; // Miro's Iron Rush has no energy trails or aura.
   const clamp=x=>Math.max(0,Math.min(1,x));
   const charge=clamp(t/m.wind),release=clamp((charge-.62)/.38);
   const age=a.contactAge??0;
@@ -111,19 +112,6 @@ function skillArt(ctx,p,f,path,hx,hy,reduced){
       const u=(i*41+clock*2)%107/107;
       ctx.beginPath();ctx.ellipse(-44+u*(edge+85),-66-191*u*u+Math.sin(i*2.2+clock*.12)*34,
         6+i%6,3+i%3,i*.9+clock*.12,0,tau);ctx.fillStyle=i%3?l:c;ctx.fill();
-    }
-  }else if(id===1){
-    // Pressure cone and compressed shock rings along the actual punching arm.
-    for(let i=-4;i<=4;i++){
-      const dy=i*13,tail=116+(i*i*23)%91;
-      path([[hx-tail,hy+dy],[hx+11,hy+dy*.13],[hx-49,hy+dy*.52+5]],i%2?'#1362f8bc':l);
-    }
-    for(let i=0;i<3;i++){
-      const r=21+i*12+(landed?bloom*17:0);
-      ring(hx-62+i*33,hy,r*.3,r,-.15,i===2?w:c,3-i*.55);
-    }
-    if(landed){
-      for(const s of [-1,1])path([[hx,hy],[hx+31,hy+s*13],[hx+22,hy+s*24],[hx+92*bloom,hy+s*42]],null,l,3);
     }
   }else if(id===3){
     for(let i=0;i<6;i++){

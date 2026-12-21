@@ -255,6 +255,7 @@ function createView(canvas,layer,images){
             if(!ui.reduced&&a.key==='light'&&(p.id===0||p.id===3))strikeTrail(p);
             continue;
           }
+          if(ui.rig&&p.id===1&&a.key==='skill')continue; // Iron Rush is a physical strike, not an aura.
           if(ui.rig&&a.key==='skill'){
             ctx.save();ctx.translate(x,y);ctx.scale(p.face*zoom,zoom);
             skillArt(ctx,p,f,path,(hx-x)*p.face/zoom,(hy-y)/zoom,ui.reduced);
