@@ -181,7 +181,7 @@ const Duel = (() => {
     p.x+=p.vx; p.vx*=.80;
     if(p.y>0||p.vy>0){
       if(p.flip)p.flip.age++;
-      p.y+=p.vy;p.vy-=.91;
+      p.y+=p.vy;p.vy-=p.flip?.68:.91;
       if(p.y<=0){p.y=0;p.vy=0;p.flip=null;event(g,'land',p);}
     }
     if(p.stun>0){p.stun--;p.guarding=false;return;}
@@ -225,7 +225,7 @@ const Duel = (() => {
         p.dash=12;p.dashDir=dir||p.face;p.dashDelay=41;
         p.guarding=false;p.buffer=null;event(g,'dash',p);
       }else if(key==='jump'&&!p.y){
-        p.vy=karate?21.5:17.5;p.y=1;p.flip=karate?{age:0}:null;p.buffer=null;p.guarding=false;
+        p.vy=karate?15.8:17.5;p.y=1;p.flip=karate?{age:0}:null;p.buffer=null;p.guarding=false;
       }else if(moves[p.id][key]){
         begin(g,p,key,input);p.buffer=null;
         if(previousCut)p.attack.previousCut=previousCut;

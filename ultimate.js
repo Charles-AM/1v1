@@ -37,7 +37,39 @@ function ultimateFrame(g,reduced){
 }
 
 function ultimateArt(ctx,fx,tools){
-  if(fx.physical)return {backdrop(){},foreground(){},title(){}};
+  if(fx.physical){
+    // A short, warm contact bloom and a few fine dust streaks. No lightning,
+    // magical aura, cut-in or background replacement.
+    const {hit,age,reduced}=fx;
+    const {sx,camY,zoom,shake,touch}=tools;
+    const {min,max,cos,sin,PI}=Math;
+    return {backdrop(){},title(){},foreground(){
+      if(!hit)return;
+      const x=sx(hit.x)+shake,y=camY-hit.ground*.89-(hit.y-hit.ground)*zoom*(touch?.88:1);
+      const life=max(0,1-age/13),flash=max(0,1-age/5);
+      ctx.save();
+      if(flash){
+        const r=21+age*4;
+        const g=ctx.createRadialGradient(x,y,0,x,y,r);
+        g.addColorStop(0,'rgba(255,248,225,'+(.66*flash)+')');
+        g.addColorStop(.35,'rgba(222,188,137,'+(.22*flash)+')');
+        g.addColorStop(1,'rgba(222,188,137,0)');
+        ctx.fillStyle=g;ctx.fillRect(x-r,y-r,r*2,r*2);
+      }
+      if(life&&!reduced){
+        ctx.globalAlpha=life*.55;
+        ctx.strokeStyle='#e1c7a0';ctx.lineWidth=1.6;ctx.lineCap='round';
+        for(let i=0;i<9;i++){
+          const angle=-PI*.5+(i-4)*.26;
+          const d=12+age*(3.5+i%3);
+          const dx=cos(angle),dy=sin(angle);
+          ctx.beginPath();ctx.moveTo(x+dx*d,y+dy*d+age*.7);
+          ctx.lineTo(x+dx*(d+8*life),y+dy*(d+8*life)+age*.7);ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }};
+  }
   const {p,hit,age,charge,intro,fade,strength,reduced}=fx;
   const {path,text,roster,sx,camY,zoom,shake}=tools;
   const f=roster[p.id],id=p.id,dir=hit?.face??p.face;

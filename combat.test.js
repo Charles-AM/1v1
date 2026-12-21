@@ -314,15 +314,19 @@ test('close camera responds to clean hits, respects reduced motion and clears on
   assert.equal(ctx.impactFrame(g,false),0);
 });
 
-test('Miro ultimate uses a restrained contact-only shake with no art or zoom',()=>{
+test('Miro ultimate uses a restrained contact-only effect without zoom or overlay',()=>{
   const fs=require('node:fs'),vm=require('node:vm'),ctx=vm.createContext({});
   vm.runInContext(fs.readFileSync(__dirname+'/ultimate.js','utf8'),ctx);
   const g={p:[{id:1,attack:{key:'ult'}}],phase:'fight'};
   assert.equal(ctx.ultimateFrame(g,false),null);
-  g.ultimateHit={side:0,age:0};
+  g.ultimateHit={side:0,age:0,x:640,y:244,ground:0};
   const fx=ctx.ultimateFrame(g,false);
   assert.equal(fx.physical,true);assert.equal(fx.zoom,0);assert.equal(fx.shake,5);
-  const art=ctx.ultimateArt(null,fx,null);art.backdrop();art.foreground();art.title();
+  const calls=[],noop=()=>{};
+  const pen=new Proxy({createRadialGradient:()=>({addColorStop:noop}),fillRect:()=>calls.push('flash'),stroke:()=>calls.push('dust')},{get:(o,k)=>o[k]??noop});
+  const art=ctx.ultimateArt(pen,fx,{sx:x=>x,camY:581,zoom:1,shake:0});
+  art.backdrop();art.title();assert.equal(calls.length,0);art.foreground();
+  assert.equal(calls.filter(c=>c==='flash').length,1);assert.equal(calls.filter(c=>c==='dust').length,9);
   assert.equal(ctx.ultimateFrame(g,true).shake,0);
   g.ultimateHit.age=19;assert.equal(ctx.ultimateFrame(g,false),null);
 });

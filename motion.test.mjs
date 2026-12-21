@@ -1066,7 +1066,7 @@ test('Miro normal jump completes one extended flip without an early kick being f
     duel.step(g,{press:'jump'});assert.equal(p.flip.age,0);
     let peak=0,frames=0;
     while(p.y>0&&frames++<65){peak=Math.max(peak,p.y);duel.step(g);}
-    assert(peak>240&&frames>=45&&frames<60);
+    assert(peak>175&&peak<205&&frames>=45&&frames<52);
     assert.equal(p.flip,null);assert.equal(p.y,0);
     duel.step(g,{press:'jump'});duel.step(g,{press:'heavy'});
     assert.equal(p.attack.form,'flying');assert.equal(p.flip,null);

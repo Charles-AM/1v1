@@ -149,8 +149,11 @@ function createView(canvas,layer,images){
       const lift=Math.min(1,Math.max(a.y,b.y)/164);
       const framing=ui.rig&&!ui.reduced ? .41-.26*lift*lift-.16*(film?.strength||0) : .25;
       const push=ui.rig&&!film?impactFrame(g,ui.reduced):0;
-      const zoom=1+Math.max(0,1-Math.abs(a.x-b.x)/640)*framing+(film?.zoom||0)+.285*push;
-      const mid=Duel.clamp((a.x+b.x)/2,640/zoom,1280-640/zoom);
+      const desiredZoom=1+Math.max(0,1-Math.abs(a.x-b.x)/640)*framing+(film?.zoom||0)+.285*push;
+      // Reserve the top HUD strip for high jumps and launched opponents.
+      const safeZoom=ui.rig?Math.min(...g.p.map(p=>p.y>90?Math.max(.72,((touch?548:581)-p.y*.89-112)/((roster[p.id].height||285)*(touch?.88:1))):Infinity)):Infinity;
+      const zoom=Math.min(desiredZoom,safeZoom);
+      const mid=zoom<1?640:Duel.clamp((a.x+b.x)/2,640/zoom,1280-640/zoom);
       const origin=(640-mid)*.28;
       const shake=ui.shake+(film?.shake||0);
       const sx=x=>640+(x-mid)*zoom;
