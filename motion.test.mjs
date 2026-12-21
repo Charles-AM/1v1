@@ -153,7 +153,7 @@ for(const key of ['skill','ult']){
         if(g.events.some(e=>e.type==='hit')){
           hits.push(p.attack.form||p.attack.key);
           if(hits.length===3){
-            assert.equal(q.vy,key==='ult'?16:0);
+            assert.equal(q.vy,key==='ult'?21:0);
             assert.equal(p.combo,3);
           }
         }
@@ -1057,5 +1057,27 @@ test('both down attack inputs select a crouching jab without kick spacing',()=>{
     for(let i=0;i<20&&!p.attack.used;i++)duel.step(g);
     assert(p.attack.used);
     assert.equal(g.p[1].hp,1000-duel.fighters[1].karate.lowJab.damage);
+  }
+});
+
+test('Miro normal jump completes one extended flip without an early kick being forced',()=>{
+  for(const face of [1,-1]){
+    const g=spar(300,face===-1),p=g.p[0];
+    duel.step(g,{press:'jump'});assert.equal(p.flip.age,0);
+    let peak=0,frames=0;
+    while(p.y>0&&frames++<65){peak=Math.max(peak,p.y);duel.step(g);}
+    assert(peak>240&&frames>=45&&frames<60);
+    assert.equal(p.flip,null);assert.equal(p.y,0);
+    duel.step(g,{press:'jump'});duel.step(g,{press:'heavy'});
+    assert.equal(p.attack.form,'flying');assert.equal(p.flip,null);
+  }
+});
+
+test('Mountain Breaker lifts the opponent higher on clean hit but does not launch on block',()=>{
+  for(const blocked of [false,true]){
+    const g=spar(154),[p,q]=g.p;p.meter=100;
+    for(let i=0;i<55&&!p.attack?.used;i++)duel.step(g,i===0?{press:'ult'}:{},{guard:blocked});
+    assert(p.attack?.used);
+    assert.equal(q.vy,blocked?0:21);
   }
 });

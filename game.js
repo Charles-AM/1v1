@@ -104,7 +104,7 @@
       if(e.type==='end')sound(230,35,.84,'triangle',.21);
       if(!['hit','block','parry'].includes(e.type))continue;
       const hit=e.type==='hit',parry=e.type==='parry';
-      if(!reduced)ui.shake=hit?(e.key==='light'?3:8):2;
+      if(!reduced)ui.shake=hit?(quietSpecial&&e.key==='ult'?0:e.key==='light'?3:8):2;
       // Ultimate contact is visual only. Keep the bespoke 3D impact and
       // preserve the classic edition's particle burst without a hit cue.
       if(hit&&e.key==='ult'&&ui.rig)continue;

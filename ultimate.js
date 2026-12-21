@@ -16,6 +16,11 @@ function ultimateFrame(g,reduced){
   const p=hit?g.p[hit.side]:g.p.find(p=>p.attack?.key==='ult');
   if(!p||(!hit&&(g.phase!=='fight'||p.attack.finished)))return null;
   const a=p.attack,age=hit?.age??0,clamp=x=>Math.min(1,Math.max(0,x));
+  if(p.id===1){
+    if(!hit||age>18)return null;
+    return {p,hit,age,charge:1,intro:0,fade:1-age/19,strength:0,zoom:0,
+      shake:reduced?0:Math.cos(age*2.2)*Math.exp(-age*.17)*5,reduced,physical:true};
+  }
   const intro=hit?0:a.t<=1?clamp((22-g.freeze)/22):1;
   const charge=hit?1:clamp(a.t/a.m.wind);
   // Keep the palace through the final projectile's flight, even on a whiff.
@@ -32,6 +37,7 @@ function ultimateFrame(g,reduced){
 }
 
 function ultimateArt(ctx,fx,tools){
+  if(fx.physical)return {backdrop(){},foreground(){},title(){}};
   const {p,hit,age,charge,intro,fade,strength,reduced}=fx;
   const {path,text,roster,sx,camY,zoom,shake}=tools;
   const f=roster[p.id],id=p.id,dir=hit?.face??p.face;

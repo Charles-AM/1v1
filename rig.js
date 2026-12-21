@@ -494,6 +494,32 @@ function fighter(gltf,id,clip){
       }
     }
     if(!portrait)blendPose(p,t,state);
+    // A single forward flip around the hips, only on an uncommitted jump.
+    if(id===1&&p.flip&&!a&&!p.stun&&!ko&&!won&&!portrait){
+      const u=ease((p.flip.age-5)/34);
+      const tuck=ease((p.flip.age-3)/9)*(1-ease((p.flip.age-30)/9));
+      body.rotation.set(0,1.38,0,'ZXY');
+      rotate(hips,.16*tuck);
+      rotate(spine,.44*tuck,-.1);
+      rotate(chest,.25*tuck);
+      rotate(head,.22*tuck,.36);
+      for(const {s,front,arm,elbow,hand,thigh,shin,foot} of arms){
+        rotate(thigh,-mix(front?.31:.18,1.95,tuck),.08*s,s*.12);
+        rotate(shin,mix(.43,2.12,tuck));
+        rotate(foot,mix(-.12,-.18,tuck));
+        arm.rotation.set(-mix(front?.84:.48,1.26,tuck),front?.12:.56,-s*1.29,'YXZ');
+        elbow.rotation.set(0,-s*mix(1.55,1.85,tuck),0);
+      }
+      // Rotate about the current pelvis, not the floor or scene root.
+      body.updateMatrixWorld(true);
+      hips.getWorldPosition(pelvis);
+      body.rotation.z=-2*PI*u;
+      body.updateMatrixWorld(true);
+      hips.getWorldPosition(tmp);
+      body.position.copy(pelvis).sub(tmp);
+      arms[0].hand.getWorldPosition(tip);
+      return;
+    }
     // Crouch beneath the usual jab while keeping both feet in place.
     if(lowJab&&!portrait){
       const u=ease(a.t/(a.m.wind*.65))*(1-ease((a.t-a.m.wind-a.m.active)/a.m.recovery));
@@ -594,6 +620,16 @@ function fighter(gltf,id,clip){
     const lead=rising&&clip?.uppercut?true:id===1&&form?form==='jab'||lowJab:jab;
     const limb=arms[lotus?(lotus.leg??0):kick||!lead?1:0];
     const end=kick?limb.foot:limb.hand;
+    const powerJab=id===1&&ultimate&&!portrait;
+    const extendArm=(lowJab||powerJab)&&!portrait;
+    if(extendArm){
+      const drive=ease((a.t-a.m.wind*.4)/(a.m.wind*.6))*(1-ease((a.t-a.m.wind-a.m.active)/(a.m.recovery*.55)));
+      limb.arm.getWorldPosition(tmp);
+      const length=limb.elbow.position.length()+limb.hand.position.length();
+      const direction=new T.Vector3(powerJab?.52:.998,powerJab?.85:-.045,.025).normalize();
+      const target=tmp.clone().addScaledVector(direction,length*.998);
+      plantFoot({thigh:limb.arm,shin:limb.elbow,foot:limb.hand,front:true},target.x,target.y,target.z,0,drive,{x:0,y:-1,z:.14});
+    }
     const physical=!weapon&&a&&!parrying&&!(id===2&&special);
     if(physical&&rival&&rival.distance>0){
       const scale=heightPx/height;
@@ -605,7 +641,7 @@ function fighter(gltf,id,clip){
         const surface=rival.guarding?44:sweep?39:24;
         const stop=(rival.distance-surface-(kick?21:lotus?18:13))/scale;
         const blend=ease((a.t-a.m.wind*.45)/(.45*a.m.wind));
-        if(snapKick){
+        if(snapKick||extendArm){
           const over=max(0,tip.x-stop);
           body.position.x-=over*blend;
         }else if(kick)fitStrike(limb.thigh,limb.shin,end,stop,true,blend);

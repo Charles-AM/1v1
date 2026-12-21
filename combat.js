@@ -85,6 +85,7 @@ const Duel = (() => {
     // Early jump-kicks use a compact hop, so the strike is near its apex.
     // A kick started late in a normal jump retains the existing trajectory.
     if(style&&form==='flying'&&p.y<38&&p.vy>12.5)p.vy=12.5;
+    p.flip=null;
     if(fighters[p.id].sword){
       // Time the cut for the expected meeting point during a moving attack.
       // Include the fading push from the last hit when chaining at max range.
@@ -118,7 +119,7 @@ const Duel = (() => {
     p.chain=0;
     p.guarding=false;
     p.parry=0;
-    if(key==='ult') g.freeze=22;
+    if(key==='ult') g.freeze=p.id===1&&style?5:22;
     if(key==='skill'||key==='ult'){
       notice(p,fighters[p.id][key==='skill'?'skill':'ultimate'].toUpperCase(),m.total);
       event(g,'charge',p,{key});
@@ -179,8 +180,9 @@ const Duel = (() => {
     else if(p.buffer && --p.buffer.life<=0)p.buffer=null;
     p.x+=p.vx; p.vx*=.80;
     if(p.y>0||p.vy>0){
+      if(p.flip)p.flip.age++;
       p.y+=p.vy;p.vy-=.91;
-      if(p.y<=0){p.y=0;p.vy=0;event(g,'land',p);}
+      if(p.y<=0){p.y=0;p.vy=0;p.flip=null;event(g,'land',p);}
     }
     if(p.stun>0){p.stun--;p.guarding=false;return;}
     const karate=fighters[p.id].karate;
@@ -214,7 +216,8 @@ const Duel = (() => {
     }
     if(!p.attack&&!p.dash){
       p.face=q.x>=p.x?1:-1;
-      const key=p.buffer?.key;
+      const midFlip=p.flip&&p.flip.age>5&&p.flip.age<39;
+      const key=midFlip?null:p.buffer?.key;
       if(karate&&key==='heavy'&&input.jumpWithKick&&!p.y){
         p.vy=17.5;p.y=1;
       }
@@ -222,7 +225,7 @@ const Duel = (() => {
         p.dash=12;p.dashDir=dir||p.face;p.dashDelay=41;
         p.guarding=false;p.buffer=null;event(g,'dash',p);
       }else if(key==='jump'&&!p.y){
-        p.vy=17.5;p.y=1;p.buffer=null;p.guarding=false;
+        p.vy=karate?21.5:17.5;p.y=1;p.flip=karate?{age:0}:null;p.buffer=null;p.guarding=false;
       }else if(moves[p.id][key]){
         begin(g,p,key,input);p.buffer=null;
         if(previousCut)p.attack.previousCut=previousCut;
@@ -305,7 +308,7 @@ const Duel = (() => {
   }
   function stagger(p,frames){
     p.stun=p.stunMax=frames;
-    p.roll=null;p.lastBack=-Infinity;
+    p.roll=null;p.flip=null;p.lastBack=-Infinity;
     p.attack=null;p.dash=0;p.guarding=false;p.buffer=null;p.parry=0;p.duck=0;
   }
   function resolve(g,p,q,a,shot){
@@ -355,7 +358,7 @@ const Duel = (() => {
     q.hp=Math.max(0,q.hp-damage);
     q.vx=dir*(intermediate?1:key==="light" && a.follow===2 && !a.form ? 15 : m.push);
     if(fighters[p.id].karate&&key==='ult'){
-      q.vy=16;q.y=Math.max(1,q.y);
+      q.vy=21;q.y=Math.max(1,q.y);
     }else if(a.form==='uppercut'){
       q.vy=12;q.y=Math.max(1,q.y);notice(p,'RISING FIST');
     }else if(a.form==='roundhouse')notice(p,'ROUNDHOUSE');

@@ -278,7 +278,7 @@ test('ultimate artwork renders across charge, impact and recovery with reduced m
         fx.backdrop();fx.foreground([[600,350],[700,350]]);fx.title({width:320,height:320});
       }
     }
-    assert(sawHit&&zoomed);
+    assert(sawHit&&(id===1?!zoomed:zoomed));
     assert.equal(ctx.ultimateFrame(g,false),null);
   }
 });
@@ -312,4 +312,17 @@ test('close camera responds to clean hits, respects reduced motion and clears on
   for(let i=0;i<20;i++)duel.step(g);
   assert.equal(g.closeHit,null);
   assert.equal(ctx.impactFrame(g,false),0);
+});
+
+test('Miro ultimate uses a restrained contact-only shake with no art or zoom',()=>{
+  const fs=require('node:fs'),vm=require('node:vm'),ctx=vm.createContext({});
+  vm.runInContext(fs.readFileSync(__dirname+'/ultimate.js','utf8'),ctx);
+  const g={p:[{id:1,attack:{key:'ult'}}],phase:'fight'};
+  assert.equal(ctx.ultimateFrame(g,false),null);
+  g.ultimateHit={side:0,age:0};
+  const fx=ctx.ultimateFrame(g,false);
+  assert.equal(fx.physical,true);assert.equal(fx.zoom,0);assert.equal(fx.shake,5);
+  const art=ctx.ultimateArt(null,fx,null);art.backdrop();art.foreground();art.title();
+  assert.equal(ctx.ultimateFrame(g,true).shake,0);
+  g.ultimateHit.age=19;assert.equal(ctx.ultimateFrame(g,false),null);
 });
