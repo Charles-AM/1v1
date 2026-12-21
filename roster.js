@@ -4,7 +4,7 @@ function installRoster(duel){
   const profiles=[
     ['Nari','Plum Blossom Sword Master','Petal Step','Thousand Petals','#ff5368','#ffc5c9',4.8],
     ['Miro','Itto-Kami Successor','Iron Rush','Mountain Breaker','#528aff','#aed9ff',5.2],
-    ['Jizo','Ice Cultivator','Frost Pillar','Winter Palace','#44cbeb','#c6fcff',4.2],
+    ['Jizo','Ice Cultivator','Flash Freeze','Winter Palace','#44cbeb','#c6fcff',4.2],
     ['Hikuto','Assassin Clan','Shadow Slip','Midnight Fang','#a176ff','#dfcaff',6.0],
     ['Yuzo','Martial Arts Heiress','Rising Heel','Sky Lotus','#ff9e42','#ffe0a2',5.45]
   ];
@@ -15,7 +15,7 @@ function installRoster(duel){
   const specials=[
     {height:166,stepOut:50,help:'Slash through the opening, then spring back on hit.'},
     {height:215,rush:true,guardDamage:52,help:'Rush back into range and break a weakened guard.'},
-    {height:115,radius:64,help:'Freeze a marked spot. The opponent can move out.'},
+    {height:115,radius:64,help:'Trap a rival in ice. Step out of the frost to escape.'},
     {height:148,slip:true,help:'Dip under light strikes and close the gap.'},
     {height:221,antiAir:true,help:'Catch jumping rivals with a rising kick.'}
   ];
@@ -28,6 +28,10 @@ function installRoster(duel){
   // Center separation for an extended leg, including the foot and the
   // opponent's near surface. Distances are in unzoomed arena pixels.
   duel.fighters[1].kickGaps={front:184,roundhouse:187,sweep:192,flying:184};
+  duel.fighters[2].techniques=[
+    ['J','light','Rime Palm'],['K','heavy','Ice Tide'],['L','guard','Ice Ward'],
+    ['U','dash','Dash'],['↑','jump','Jump'],['↓','duck','Duck']
+  ];
   const yuzo=duel.fighters[4];
   // The first two hits leave room to switch legs. Finish with a push
   // for distance or drop the rear heel to stay close.

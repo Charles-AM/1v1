@@ -68,7 +68,7 @@ The local build strips unused morph targets, repacks textures and keeps the skel
 | --- | --- | --- |
 | Nari | Petal Step | Thousand Petals |
 | Miro | Iron Rush | Mountain Breaker |
-| Jizo | Frost Pillar | Winter Palace |
+| Jizo | Flash Freeze | Winter Palace |
 | Hikuto | Shadow Slip | Midnight Fang |
 | Yuzo | Rising Heel | Sky Lotus |
 
@@ -90,11 +90,23 @@ Each 3D fighter starts Training within striking range, with unlimited Focus. On 
 | --- | --- |
 | Nari · Petal Step | Land a slash to automatically spring back. A block leaves Nari close. |
 | Miro · Iron Rush | Roll back once and press I as Miro stands. The rush removes 52 guard points on block. |
-| Jizo · Frost Pillar | Mark the ground under the opponent. The ice erupts there even if the opponent moves. |
+| Jizo · Flash Freeze | Frost spreads under the rival. Step out of the marked patch before it freezes. |
 | Hikuto · Shadow Slip | Time the low approach to slip under a light strike. |
 | Yuzo · Rising Heel | Catch a jumping fighter and launch them with a rising kick. |
 
 Unarmed strikes use a two-joint adjustment for close contact. The hand or foot stops at the near side of the opponent or their guard. The simulation uses attack windows, distance and height for damage. Weapons and ranged effects use their own reach.
+
+### Jizo in Training
+
+| Input | Technique | Effect |
+| --- | --- | --- |
+| J | Rime Palm | Ice forms around the striking hand and splinters on contact. |
+| K | Ice Tide | The rear palm sweeps a curling wave of ice toward the rival. |
+| L | Ice Ward | Raise a crystalline shield. The usual guard and parry rules apply. |
+| I | Flash Freeze | Spend 30 Focus to freeze the marked ground and encase a trapped rival. |
+| O | Winter Palace | Spend 100 Focus to summon a moonlit palace and lock the rival inside a larger ice shell. |
+
+Flash Freeze and Winter Palace suspend movement and delay knockback until the shell fractures. Airborne fighters resume their jump on release. This uses the existing stun window. A successful block or parry prevents the freeze. A guard break allows it.
 
 ### Yuzo in Training
 

@@ -55,9 +55,11 @@ async function full(){
     }
     models.find(model=>model.name==='Nari').motion=clip;
   }
-  const extra=[read('roster.js'),read('selection.js'),read('ultimate.js'),'window.arcAssets='+JSON.stringify(models)+';',bundle].join('\n');
+  const extra=[read('roster.js'),read('selection.js'),read('ice.js'),read('ultimate.js'),'window.arcAssets='+JSON.stringify(models)+';',bundle].join('\n');
   const license=read('node_modules/three/LICENSE');
-  const content=page.replace('a two-fighter martial arts duel','a five-fighter martial arts duel')
+  const palace=fs.readFileSync(path.join(__dirname,'art/palace.webp')).toString('base64');
+  const content=page.replace('<img id="rivals"', '<img id="palace" src="data:image/webp;base64,'+palace+'" hidden alt="">\n<img id="rivals"')
+    .replace('a two-fighter martial arts duel','a five-fighter martial arts duel')
     .replace('Nari versus Ren','Arc Clash fighter select')
     .replace('<script>',()=> '<!-- Three.js\n'+license+' -->\n<script>'+extra.replace(/<\/script/gi,'<\\/script')+'</script>\n<script>');
   const target=path.join(__dirname,'dist','Arc-Clash-3D.html');

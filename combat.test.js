@@ -142,7 +142,7 @@ test('Jizo controls distance, Yuzo launches and Hikuto closes a gap',()=>{
 test('every move renders through the active window and ultimate intro',()=>{
   const fs=require('node:fs'),vm=require('node:vm');
   const context=vm.createContext({window:{loadFighters:true}});
-  for(const name of ['combat','roster','selection','ultimate','view']){
+  for(const name of ['combat','roster','selection','ice','ultimate','view']){
     vm.runInContext(fs.readFileSync(__dirname+'/'+name+'.js','utf8'),context);
   }
   const game=vm.runInContext('installRoster(Duel); Duel',context);
@@ -168,7 +168,7 @@ test('all arena choices render in both editions and cover the playfield on deskt
   for(const full of [false,true]){
     const context=vm.createContext({window:{loadFighters:full},Mesh:{renderer:()=>({clear:noop,view:noop,finish:noop})},
       Models:{draw:()=>[0,0]}});
-    for(const name of ['combat','roster','selection','ultimate','view']){
+    for(const name of ['combat','roster','selection','ice','ultimate','view']){
       vm.runInContext(fs.readFileSync(__dirname+'/'+name+'.js','utf8'),context);
     }
     const game=vm.runInContext(full?'installRoster(Duel); Duel':'Duel',context);
@@ -242,7 +242,7 @@ test('ducking does not avoid a heavy, skill or ultimate, or protect a counteratt
 test('ultimate artwork renders across charge, impact and recovery with reduced motion support',()=>{
   const fs=require('node:fs'),vm=require('node:vm');
   const ctx=vm.createContext({});
-  for(const file of ['combat','roster','ultimate']){
+  for(const file of ['combat','roster','ice','ultimate']){
     vm.runInContext(fs.readFileSync(__dirname+'/'+file+'.js','utf8'),ctx);
   }
   const duel=vm.runInContext('installRoster(Duel); Duel',ctx);
@@ -273,7 +273,7 @@ test('ultimate artwork renders across charge, impact and recovery with reduced m
 test('close camera responds to clean hits, respects reduced motion and clears on schedule',()=>{
   const fs=require('node:fs'),vm=require('node:vm');
   const ctx=vm.createContext({});
-  for(const file of ['combat','roster','ultimate']){
+  for(const file of ['combat','roster','ice','ultimate']){
     vm.runInContext(fs.readFileSync(__dirname+'/'+file+'.js','utf8'),ctx);
   }
   const duel=vm.runInContext('installRoster(Duel); Duel',ctx);

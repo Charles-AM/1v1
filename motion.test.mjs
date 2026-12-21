@@ -386,7 +386,7 @@ test('Petal Step retreats only after a clean strike',()=>{
   }
 });
 
-test('Frost Pillar marks a fixed spot that a moving opponent can escape',()=>{
+test('Flash Freeze marks a fixed spot that a moving opponent can escape',()=>{
   const g=duel.create('local',2),[p,q]=g.p;
   g.phase='fight';q.x=p.x+200;
   const mark=q.x;
@@ -859,4 +859,76 @@ test('a new action blends from the interrupted pose and reaches contact without 
   attack.t=7;
   assert(Math.abs(sample(8,attack,1.2)-1.2)<1e-6);
   assert.equal(sample(0,'ready',0),0);
+});
+
+function iceMatch(key,side=0,defend=''){
+  const g=duel.create('local',side?1:2,1,Math.random,side?2:1);
+  g.phase='fight';
+  const p=g.p[side],q=g.p[1-side];
+  p.meter=100;
+  q.x=p.x+225*p.face;
+  if(defend==='break')q.guard=8;
+  if(defend==='ko')q.hp=1;
+  for(let i=0;i<80;i++){
+    const input=i?{}:{press:key};
+    const guard=defend==='block'||defend==='break'||(defend==='parry'&&p.attack?.t>=p.attack?.m.wind-1);
+    const rival={guard};
+    if(defend==='jump'&&p.attack?.t===p.attack?.m.wind-4)rival.press='jump';
+    duel.step(g,...(side?[rival,input]:[input,rival]));
+    if(g.events.some(e=>['hit','block','parry'].includes(e.type)))break;
+  }
+  return {g,p,q};
+}
+test('Jizo locks either side on hit, shatters and releases in the original stun window',()=>{
+  for(const side of [0,1])for(const key of ['skill','ult']){
+    const {g,p,q}=iceMatch(key,side);
+    const {x,hp}=q;
+    const m=duel.moves[2][key];
+    assert.equal(hp,1000-m.damage);
+    assert.equal(q.ice.palace,key==='ult');
+    assert.equal(q.stun,m.stun);
+    while(g.freeze)duel.step(g);
+    assert(q.ice.age>0);
+    for(let i=0;i<m.stun;i++){
+      const locked=q.stun>q.ice.release;
+      duel.step(g,{right:true},{left:true});
+      if(locked)assert.equal(q.x,x);
+      else assert((q.x-x)*p.face>0);
+      assert.equal(q.hp,hp);
+    }
+    assert.equal(q.stun,0);
+    duel.step(g);
+    assert.equal(q.ice,null);
+  }
+});
+test('ice stalls a jump and restores momentum on fracture',()=>{
+  for(const key of ['skill','ult']){
+    const {g,q}=iceMatch(key,1,'jump');
+    const {y,vy}=q;
+    assert(y>0&&vy>0);
+    while(g.freeze||q.stun>q.ice.release)duel.step(g);
+    assert.equal(q.y,y);assert.equal(q.vy,vy);
+    duel.step(g);assert.equal(q.y,y+vy);
+    for(let t=0;t<60;t++)duel.step(g);
+    assert.equal(q.y,0);assert.equal(q.ice,null);
+  }
+});
+test('ice respects blocks and perfect parries but traps a broken guard',()=>{
+  for(const key of ['skill','ult'])for(const defense of ['block','parry','break']){
+    const {g,q}=iceMatch(key,0,defense);
+    if(defense==='break'){
+      assert.equal(q.notice,'GUARD BREAK');assert(q.ice);
+    }else{
+      assert(g.events.some(e=>e.type===defense));
+      assert(!q.ice);assert(!g.ultimateHit);
+    }
+  }
+});
+test('ice breaks on a knockout and cannot carry over to the next round',()=>{
+  const {g,q}=iceMatch('ult',0,'ko');
+  assert(q.ice);assert.equal(g.phase,'finish');
+  for(let t=0;t<65;t++)duel.step(g);
+  assert.equal(q.ice,null);
+  for(let t=0;t<90;t++)duel.step(g);
+  assert.equal(g.round,2);assert(!g.p[1].ice);
 });

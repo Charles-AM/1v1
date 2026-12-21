@@ -100,73 +100,47 @@ function skillArt(ctx,p,f,path,hx,hy,reduced){
     }
   }
   ctx.globalAlpha=alpha;
-  if(id===2){
-    // Keep the frost marker fixed where the spell was cast. Moving out beats it.
-    const mark=(a.mark-p.x)*p.face||m.reach;
-    const radius=f.special.radius;
-    ring(mark,-5,radius,11,0,l,2);
-    ring(mark,-5,radius*(1-.69*charge),7,0,c,3);
-    for(let i=0;i<6;i++){
-      const angle=i*tau/6+clock*.045;
-      path([[mark+Math.cos(angle)*radius,-5+Math.sin(angle)*10],
-        [mark+Math.cos(angle+2.09)*radius,-5+Math.sin(angle+2.09)*10]],null,l,1);
+  glow(hx,hy,13+charge*26,c);
+  if(!release)return;
+  ctx.globalAlpha=alpha*release;
+  if(id===0){
+    const edge=x+42;
+    ribbon(-72,-73,edge*.68,-37,edge+18,-277,46);
+    ribbon(-26,-72,edge*.68,-57,edge+4,-250,9);
+    for(let i=0;i<(reduced?4:14);i++){
+      const u=(i*41+clock*2)%107/107;
+      ctx.beginPath();ctx.ellipse(-44+u*(edge+85),-66-191*u*u+Math.sin(i*2.2+clock*.12)*34,
+        6+i%6,3+i%3,i*.9+clock*.12,0,tau);ctx.fillStyle=i%3?l:c;ctx.fill();
     }
-    glow(hx,hy,27,c);
-    if(release>0){
-      const grow=release*release;
-      for(const i of [-1,1,0]){
-        const base=mark+i*33,tip=base+i*29;
-        const h=grow*(i?145:235);
-        const ice=ctx.createLinearGradient(0,1,0,-h);
-        ice.addColorStop(0,'#082990d9');ice.addColorStop(.62,'#18c8e2aa');ice.addColorStop(1,w);
-        path([[base-26,0],[base-21,-h*.7],[tip,-h],[base+25,-h*.53],[base+18,0]],ice,l,1.6);
-        path([[base-23,-3],[tip,-h],[base-9,-h*.45]],'#affbffc9');
-        path([[tip,-h],[base+25,-h*.53],[base+14,-h*.51]],w);
-      }
+  }else if(id===1){
+    // Pressure cone and compressed shock rings along the actual punching arm.
+    for(let i=-4;i<=4;i++){
+      const dy=i*13,tail=116+(i*i*23)%91;
+      path([[hx-tail,hy+dy],[hx+11,hy+dy*.13],[hx-49,hy+dy*.52+5]],i%2?'#1362f8bc':l);
+    }
+    for(let i=0;i<3;i++){
+      const r=21+i*12+(landed?bloom*17:0);
+      ring(hx-62+i*33,hy,r*.3,r,-.15,i===2?w:c,3-i*.55);
+    }
+    if(landed){
+      for(const s of [-1,1])path([[hx,hy],[hx+31,hy+s*13],[hx+22,hy+s*24],[hx+92*bloom,hy+s*42]],null,l,3);
+    }
+  }else if(id===3){
+    for(let i=0;i<6;i++){
+      const yy=-78-i*22;
+      path([[-195+i*17,yy+11],[52,yy-8],[14,yy+1]],i%2?'#431680bd':c+'ae');
+    }
+    for(const i of [-1,0,1]){
+      const yy=y+i*15;
+      path([[-101,yy-41],[x,yy-7],[x+76,yy+13],[x-16,yy+3]],i?c:w);
     }
   }else{
-    glow(hx,hy,13+charge*26,c);
-    if(!release)return;
-    ctx.globalAlpha=alpha*release;
-    if(id===0){
-      const edge=x+42;
-      ribbon(-72,-73,edge*.68,-37,edge+18,-277,46);
-      ribbon(-26,-72,edge*.68,-57,edge+4,-250,9);
-      for(let i=0;i<(reduced?4:14);i++){
-        const u=(i*41+clock*2)%107/107;
-        ctx.beginPath();ctx.ellipse(-44+u*(edge+85),-66-191*u*u+Math.sin(i*2.2+clock*.12)*34,
-          6+i%6,3+i%3,i*.9+clock*.12,0,tau);ctx.fillStyle=i%3?l:c;ctx.fill();
-      }
-    }else if(id===1){
-      // Pressure cone and compressed shock rings along the actual punching arm.
-      for(let i=-4;i<=4;i++){
-        const dy=i*13,tail=116+(i*i*23)%91;
-        path([[hx-tail,hy+dy],[hx+11,hy+dy*.13],[hx-49,hy+dy*.52+5]],i%2?'#1362f8bc':l);
-      }
-      for(let i=0;i<3;i++){
-        const r=21+i*12+(landed?bloom*17:0);
-        ring(hx-62+i*33,hy,r*.3,r,-.15,i===2?w:c,3-i*.55);
-      }
-      if(landed){
-        for(const s of [-1,1])path([[hx,hy],[hx+31,hy+s*13],[hx+22,hy+s*24],[hx+92*bloom,hy+s*42]],null,l,3);
-      }
-    }else if(id===3){
-      for(let i=0;i<6;i++){
-        const yy=-78-i*22;
-        path([[-195+i*17,yy+11],[52,yy-8],[14,yy+1]],i%2?'#431680bd':c+'ae');
-      }
-      for(const i of [-1,0,1]){
-        const yy=y+i*15;
-        path([[-101,yy-41],[x,yy-7],[x+76,yy+13],[x-16,yy+3]],i?c:w);
-      }
-    }else{
-      ribbon(-22,-24,hx+66,-51,hx+12,hy-24,54);
-      ribbon(6,-19,hx+91,-72,hx+23,hy-14,15);
-      for(let i=0;i<10;i++){
-        const u=(i*31+clock*2)%101/101;
-        const dx=hx*(.54+.69*u)+Math.cos(i*8)*18,dy=-14+(hy+12)*u;
-        path([[dx-7,dy+13],[dx,dy-16],[dx+3,dy+3]],i%2?l:c);
-      }
+    ribbon(-22,-24,hx+66,-51,hx+12,hy-24,54);
+    ribbon(6,-19,hx+91,-72,hx+23,hy-14,15);
+    for(let i=0;i<10;i++){
+      const u=(i*31+clock*2)%101/101;
+      const dx=hx*(.54+.69*u)+Math.cos(i*8)*18,dy=-14+(hy+12)*u;
+      path([[dx-7,dy+13],[dx,dy-16],[dx+3,dy+3]],i%2?l:c);
     }
   }
   if(a.used){

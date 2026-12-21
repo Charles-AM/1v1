@@ -12,6 +12,7 @@
   layer.width=$('arena').width=1280*density;
   layer.height=$('arena').height=720*density;
   const images={rivals:$('rivals')};
+  if(window.loadFighters)images.palace=$('palace');
   for(const stage of arenas)images[stage.id]=$(stage.id);
   ui.stage=arenas[0];
   try{

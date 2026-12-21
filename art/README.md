@@ -19,3 +19,7 @@ Frostfang Ridge. A real high alpine pass, an immense rugged snow-capped mountain
 ### siege.webp
 
 Wardrum Gate. The dramatic aftermath of a real medieval East Asian siege at dusk. Rain-darkened charcoal flagstone paving catches thin muted copper reflections, quiet flat foreground. On the far LEFT in middle distance, an enormous battered hide war drum on a timber stand, tattered deep oxblood banners, broken wooden palisade. On the far RIGHT a massive ancient Chinese fortified gatehouse, dark timber, tiled watchtowers and walls with small isolated pockets of fire. A dim pale amber sun is partly veiled by billowing smoke in the top left third. Behind the empty center, soft, layered copper grey wildfire smoke drifting laterally across the valley, warm and spacious enough to silhouette fighters. Smoldering embers at far edges, dark pewter storm sky. Rich soot, ash and burnt sienna palette. Gravitas of a big budget historical war epic. Restrained firelight, no giant flames, no gore, no soldiers, no debris on floor.
+
+### palace.webp
+
+Winter Palace is a temporary backdrop for Jizo’s ultimate in the five-fighter edition. The original AI-generated plate shows a moonlit valley between frozen imperial buildings above an icy floor. The game adds snow, mist, the frost streams and the breaking ice shell at runtime.

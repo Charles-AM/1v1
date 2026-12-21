@@ -156,7 +156,7 @@ function createView(canvas,layer,images){
       const sx=x=>640+(x-mid)*zoom;
       const ground=(touch?548:581)+12*push;
       const camY=ground+shake*.5;
-      const art=film&&ultimateArt(ctx,film,{path,text,roster,sx,camY,zoom,shake,touch});
+      const art=film&&ultimateArt(ctx,film,{path,text,roster,sx,camY,zoom,shake,touch,palace:images.palace});
       const background=images[stage.id];
       // Each 2D plate has its floor at 75% height. Crop uniformly and
       // reserve a little extra paving below the fighters for touch controls.
@@ -180,7 +180,7 @@ function createView(canvas,layer,images){
       const hands=[];
       for(const p of g.p){
         const x=sx(p.x)+shake,y=camY-p.y*.89;
-        const ko=g.phase!=='fight'&&!film?.hit&&g.winner!==-1&&g.winner!==p.side;
+        const ko=!(p.ice&&p.ice.breakAge==null)&&g.phase!=='fight'&&!film?.hit&&g.winner!==-1&&g.winner!==p.side;
         const size=zoom*(p.id?1.035:1)*(touch ? .88 : 1);
         ctx.save();ctx.translate(x,camY+3);ctx.scale(1,.137);
         let shadow=ctx.createRadialGradient(0,0,0,0,0,117*size);
@@ -229,15 +229,18 @@ function createView(canvas,layer,images){
         }
         ctx.restore();
       }
+      const frost=ui.rig&&g.p.some(p=>p.id===2)&&iceArt(ctx,g,hands,
+        {path,sx,camY,zoom,shake,touch,reduced:ui.reduced,film});
+      if(frost)frost.behind();
       // The backhand travels behind Nari while her back faces the camera.
       if(ui.rig&&!ui.reduced){
-        for(const p of g.p)if(p.id!==1&&p.attack?.key==='heavy')strikeTrail(p);
+        for(const p of g.p)if(p.id!==1&&p.id!==2&&p.attack?.key==='heavy')strikeTrail(p);
       }
       ctx.drawImage(layer,0,0,W,H);
       for(const p of g.p){
         const x=sx(p.x)+shake,y=camY-p.y*.89, f=roster[p.id],a=p.attack;
         ctx.save();ctx.translate(x,y);ctx.scale(p.face*zoom*(touch ? .88 : 1),zoom*(touch ? .88 : 1));
-        if(p.guarding){
+        if(p.guarding&&p.id!==2){
           ctx.translate(0,68*p.duck);
           ctx.lineWidth=p.parry?7:4;ctx.strokeStyle=p.parry?white:f.glow;
           ctx.fillStyle=f.color+'29';ctx.beginPath();ctx.ellipse(48,-138,58,99,0,-1.49,1.49);
@@ -246,7 +249,7 @@ function createView(canvas,layer,images){
         if(p.dash)for(let j=0;j<7;j++)path([[-134-j*9,-45-j*22],[0,-48-j*22]],null,f.glow,1.8);
         ctx.restore();
         if(a){
-          if(ui.rig&&a.key==='ult')continue;
+          if(ui.rig&&(a.key==='ult'||p.id===2))continue;
           const [hx,hy]=hands[p.side];
           if(ui.rig&&p.id!==1&&(a.key==='light'||a.key==='heavy')){
             if(!ui.reduced&&a.key==='light'&&(p.id===0||p.id===3))strikeTrail(p);
@@ -303,6 +306,7 @@ function createView(canvas,layer,images){
         }
       }
       art?.foreground(hands);
+      if(frost)frost.front();
       for(const s of ui.sparks){
         const source=g.p[s.source],move=source?.attack;
         // Anchor a burst once to the rendered limb, including zoom and jump height.
@@ -382,8 +386,8 @@ function createView(canvas,layer,images){
         text(f.karate?'ITTO-KAMI':f.name.toUpperCase(),65,656,17,gold,'left',false);
         const swordMove=f.sword&&hit&&(hit.form==='light'?['Thrust','Rising cut','Pierce'][hit.follow]:
           hit.form==='heavy'?'Spin slash':null);
-        const lotusMove=hit&&f.techniques?.find(([,form])=>form===hit.form)?.[2];
-        const label=lotusMove||swordMove||hit&&(f.karate?names[hit.form]:{skill:f.skill,ult:f.ultimate}[hit.form]);
+        const technique=hit&&f.techniques?.find(([,form])=>form===hit.form)?.[2];
+        const label=technique||swordMove||hit&&(f.karate?names[hit.form]:{skill:f.skill,ult:f.ultimate}[hit.form]);
         text(hit?(label||hit.form).toUpperCase()+'    +'+hit.damage+' DMG':'LAND A STRIKE',65,684,15,white,'left',false,0,223);
         const paths=f.techniques?f.techniques.map(([keys,form,name])=>
           [form==='fade'&&a.face<0?'→ + K':keys,name.toUpperCase()]):f.karate?[['J   J   J','UPPERCUT'],['J   J   K','ROUNDHOUSE'],['↓ + K','SWEEP'],['↑ + K','FLYING KICK'],['→ → J','LUNGE'],['L + J','COUNTER']]:
@@ -392,7 +396,7 @@ function createView(canvas,layer,images){
         paths.forEach(([keys,label],i)=>{
           const x=356+117*i;
           const lit=hit&&(f.karate?(['uppercut','roundhouse','sweep','flying','lunge','riposte'][i]===hit.form||
-            i<2&&['jab','cross'].includes(hit.form)):(lotusMove||swordMove||hit.form).toUpperCase()===label);
+            i<2&&['jab','cross'].includes(hit.form)):(technique||swordMove||hit.form).toUpperCase()===label);
           text(f.karate&&i===4&&a.face<0?'← ← J':keys,x,656,18,lit?gold:white,'center',false);
           text(label,x,684,13,lit?gold:'#c3c5c6','center',false);
         });

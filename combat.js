@@ -100,7 +100,7 @@ const Duel = (() => {
       const a=p.attack;
       a.special=fighters[p.id].special;
       if(a.special.radius){
-        // Mark the ground once so the opponent can step out of Frost Pillar.
+        // Mark the ground once so the opponent can step out of Flash Freeze.
         a.mark=p.x+p.face*Math.min(m.reach,Math.abs(g.p[1-p.side].x-p.x));
       }
     }
@@ -177,6 +177,12 @@ const Duel = (() => {
     p.prevDir=dir;
     if(input.press)queue(p,input.press,8);
     else if(p.buffer && --p.buffer.life<=0)p.buffer=null;
+    // Ice suspends the defender, including airborne momentum. Spend the
+    // last part of the original stun on the break and delayed knockback.
+    if(p.ice && p.ice.breakAge==null){
+      if(p.stun>p.ice.release){p.stun--;return;}
+      p.ice.breakAge=0;
+    }
     p.x+=p.vx; p.vx*=.80;
     if(p.y>0||p.vy>0){
       p.y+=p.vy;p.vy-=.91;
@@ -305,6 +311,7 @@ const Duel = (() => {
     return height<=(a.key==='ult'?220:a.key==='heavy'?161:126) && height>=-147;
   }
   function stagger(p,frames){
+    p.ice=null;
     p.stun=p.stunMax=frames;
     p.roll=null;p.lastBack=-Infinity;
     p.attack=null;p.dash=0;p.guarding=false;p.buffer=null;p.parry=0;p.duck=0;
@@ -315,7 +322,7 @@ const Duel = (() => {
     if(a.cutImpact)a.cutImpact=a.t+1;
     a.contactDistance=Math.abs(q.x-p.x);
     a.contactTick=a.t;
-    if(a.special)a.contactAge=0;
+    if(a.special||p.id===2)a.contactAge=0;
     const height={palm:184,shin:65,palms:162,axe:187,crescent:217,fade:136,
       jab:192,cross:215,uppercut:244,roundhouse:174,sweep:36,front:193,
       flying:74,lunge:172,riposte:215}[a.form]??(fighters[p.id].karate?(key==='ult'?244:215):145);
@@ -343,7 +350,7 @@ const Duel = (() => {
         g.freeze=3;notice(q,'GUARD',18);event(g,'block',q,impact);return;
       }
     }
-    if(a.special)a.landed=true;
+    if(a.special||p.id===2)a.landed=true;
     const counter=q.attack && q.attack.t<q.attack.m.wind;
     const scaling=key==='light' && p.repeat>3 ? .65 : 1;
     const damage=Math.round(m.damage*scaling*(counter?1.2:1)*Math.max(.65,1-.08*p.combo));
@@ -360,7 +367,7 @@ const Duel = (() => {
       q.vy=key==='ult'?15:10;
       q.y=Math.max(1,q.y);
     }
-    if(p.id===2 && (key==='skill'||key==='ult'))notice(q,'FROZEN',m.stun);
+
     q.hit=8;
     if(blocked){notice(q,'GUARD BREAK');q.guard=45;}
     else if(counter)notice(p,'COUNTER');
@@ -370,7 +377,13 @@ const Duel = (() => {
     }
     stagger(q,blocked?44:m.stun);
     q.reaction=fighters[p.id].karate&&key==='ult'?'uppercut':a.special?.antiAir?'uppercut':
-      a.special?.rush?'roundhouse':a.special?.radius?'frozen':a.form;
+      a.special?.rush?'roundhouse':a.form;
+    if(p.id===2&&(key==='skill'||key==='ult')){
+      const palace=key==='ult',release=palace?15:11;
+      q.ice={palace,release,age:0,face:p.face};
+      q.reaction='frozen';
+      if(!blocked)notice(q,'FROZEN',q.stun-release);
+    }
     g.freeze=key==='ult'?12:key==='light'?4:7;
     // Only confirmed ultimates get the cinematic hit. A guard break counts,
     // but a parry, normal block or miss never triggers the finishing effect.
@@ -447,7 +460,9 @@ const Duel = (() => {
     const gap=bodyGap(l);
     if(r.x-l.x<gap){
       const half=gap/2;
-      const middle=clamp((r.x+l.x)/2,limit+half,1280-limit-half);
+      const anchor=l.ice&&l.ice.breakAge==null?l.x+half:
+        r.ice&&r.ice.breakAge==null?r.x-half:(r.x+l.x)/2;
+      const middle=clamp(anchor,limit+half,1280-limit-half);
       l.x=middle-half;r.x=middle+half;
     }
   }
@@ -456,7 +471,15 @@ const Duel = (() => {
     if(g.phase==='over')return;
     if(g.closeHit&&++g.closeHit.age>=24)g.closeHit=null;
     if(g.ultimateHit&&++g.ultimateHit.age>=44)g.ultimateHit=null;
-    for(const p of g.p)if(p.attack?.contactAge!=null)p.attack.contactAge++;
+    for(const p of g.p){
+      if(p.attack?.contactAge!=null)p.attack.contactAge++;
+      if(p.ice){
+        p.ice.age++;
+        // Round finish stops the normal stun clock. Still break a KO shell.
+        if(g.phase==='finish'&&p.ice.age>=30)p.ice.breakAge??=0;
+        if(p.ice.breakAge!=null&&++p.ice.breakAge>=p.ice.release)p.ice=null;
+      }
+    }
     if(g.freeze){
       for(const [i,input] of [left,right].entries())if(input.press)queue(g.p[i],input.press,10);
       g.freeze--;return;
