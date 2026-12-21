@@ -1,10 +1,10 @@
 'use strict';
 function selection(ui,ctx,images,layer,tools){
-  const {text,box,fade,path,link,button,weather,soundIcon,stage}=tools;
+  const {text,title,box,fade,path,link,button,weather,soundIcon,stage}=tools;
   const {hero,opponent,slot,mode,level,time,rig}=ui;
   const rival=mode==='local'?'PLAYER 2':mode==='practice'?'DUMMY':'CPU';
   ctx.drawImage(images[stage.id],0,0,1280,720);
-  ctx.fillStyle='#090e24a1';ctx.fillRect(0,0,1280,720);
+  ctx.fillStyle='#101519b0';ctx.fillRect(0,0,1280,720);
   fade(0,210,'#090c1c');fade(540,263,'#06091b');
   weather(time);
   const ids=[hero,opponent];
@@ -13,44 +13,44 @@ function selection(ui,ctx,images,layer,tools){
     const x=i?980:300;
     const f=Duel.fighters[id];
     const grad=ctx.createRadialGradient(x,273,20,x,273,336);
-    grad.addColorStop(0,f.color+'ba');grad.addColorStop(1,f.color+'00');
+    grad.addColorStop(0,f.color+'54');grad.addColorStop(1,f.color+'00');
     ctx.fillStyle=grad;ctx.fillRect(x-332,0,664,550);
     rig.fight({id,face:i?-1:1,walk:0,stride:0},x,929,820,time,false,false,true);
   });
   rig.render();
   ctx.drawImage(layer,0,0,1280,720);
-  fade(493,290,'#080b18');fade(493,350,'#080b18');
-  ctx.fillStyle='#080b18';ctx.fillRect(0,493,1280,227);
-  text('ARC',620,43,41,'#fff6e7','right',true,.17);
-  text('CLASH',630,43,41,'#ff5a4f','left',true,.17);
-  path([[520,69],[765,64],[709,71],[549,74]],'#ff554b');
+  fade(493,290,'#111416');fade(493,350,'#111416');
+  ctx.fillStyle='#111416';ctx.fillRect(0,493,1280,227);
+  title('ARC CLASH',640,43,36,'#f5efe2');
+  path([[536,74],[744,74]],null,'#d6b681aa');
   soundIcon(1229);
   const guide=link('guide',27,16,149,46,'How to play');
-  text('HOW TO PLAY',99,40,16,guide?'#ffcd52':'#f3f3ff','center',false);
+  text('HOW TO PLAY',99,40,16,guide?'#d6b681':'#f3f3ff','center',false);
   ctx.save();ctx.shadowColor='#150e24';ctx.shadowBlur=20;
-  path([[596,328],[642,239],[628,247],[681,165],[660,227],[678,218]],'#ff4438');
-  text('VS',640,254,85,'#fffaed','center',true,.16);
+  path([[640,143],[640,215]],null,'#ebdab57a');
+  title('VS',640,254,34,'#f5efe2');
+  path([[640,289],[640,361]],null,'#ebdab57a');
   ctx.restore();
   ids.forEach((id,i)=>{
     const x=i?980:300,f=Duel.fighters[id],label=i?rival:'PLAYER 1';
     const hot=link('side'+i,x-230,82,460,351,'Edit '+label+' · '+f.name);
-    const tone=slot===i?'#ffd371':hot?'#fff':'#97a1b8';
-    box(x-92,333,184,31,slot===i?tone:'#080d20',tone,8);
+    const tone=slot===i?'#d6b681':hot?'#fff':'#97a1b8';
+    box(x-92,333,184,31,slot===i?tone:'#080d20',tone,0);
     text(label+(slot===i?'   /   PICK':''),x,349,16,slot===i?'#090d19':'#fff','center',false);
-    text(f.name.toUpperCase(),x,396,60,'#fff6e8','center',true,.13);
-    text(f.style.toUpperCase(),x,438,17,f.glow,'center',false);
+    title(f.name.toUpperCase(),x,397,49,'#fff6e8');
+    text(f.style.toUpperCase(),x,438,15,'#d1ccc1','center',false);
   });
-  text('SELECT '+(slot?rival:'PLAYER 1'),640,406,18,'#ffda83','center',false);
+  text('SELECT '+(slot?rival:'PLAYER 1'),640,406,18,'#d6b681','center',false);
   text('Click either fighter to switch',640,431,15,'#d9e0f7','center',false);
   Duel.fighters.forEach((f,i)=>{
     const x=58+i*235,y=459,w=225,h=91;
     const focus=link('pick'+i,x,y,w,h,'Choose '+f.name);
     const owner=ids.indexOf(i);
-    const border=focus||slot===owner?'#ffdb83':owner>=0?f.color:'#393e53';
-    ctx.save();box(x,y,w,h,focus?'#323144':'#13182a',border,8);ctx.clip();
+    const border=focus||slot===owner?'#d6b681':owner>=0?f.color:'#393e53';
+    ctx.save();box(x,y,w,h,focus?'#313436':'#181c1f',border,0);ctx.clip();
     ctx.drawImage(rig.faces[i],x,y,h,h);
-    ctx.fillStyle=f.color;ctx.fillRect(x+90,y,3,h);
-    text(f.name.toUpperCase(),x+105,y+35,24,'#fff9eb','left',true,.07,107);
+    ctx.fillStyle=f.color;ctx.fillRect(x+90,y,2,h);
+    text(f.name.toUpperCase(),x+105,y+35,20,'#fff9eb','left',false,0,107);
     text(owner<0?'0'+(i+1):owner===0?'P1':mode==='local'?'P2':rival,x+105,y+63,15,
       owner<0?'#96a4be':f.glow,'left',false);
     ctx.restore();
@@ -58,12 +58,12 @@ function selection(ui,ctx,images,layer,tools){
   ['cpu','local','practice'].forEach((key,i)=>{
     const x=168+i*173,label=['VS CPU','LOCAL 2P','TRAINING'][i];
     const hot=link(key,x-80,638,160,54,label);
-    text(label,x,665,22,key===mode?'#ffcf61':hot?'#fff':'#aab1c4','center',false);
-    if(mode===key)box(x-48,688,96,3,'#ffcf61',null,1);
+    text(label,x,665,18,key===mode?'#d6b681':hot?'#fff':'#aab1c4','center',false);
+    if(mode===key)box(x-48,688,96,3,'#d6b681',null,1);
   });
   if(mode==='cpu'){
     const hot=link('level',639,636,200,60,'Change CPU difficulty');
-    text('‹   '+['EASY','NORMAL','HARD'][level]+'   ›',737,666,20,hot?'#ffcd52':'#fff','center',false);
+    text('‹   '+['EASY','NORMAL','HARD'][level]+'   ›',737,666,17,hot?'#d6b681':'#fff','center',false);
   }
   button('play',mode==='practice'?'START TRAINING':'START DUEL',874,631,338,70,true);
 }

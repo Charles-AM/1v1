@@ -2,7 +2,7 @@
 (() => {
   const $=id=>document.getElementById(id);
   const touch=matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints>0;
-  const ui={screen:'menu',hero:0,opponent:1,slot:0,mode:'cpu',level:1,hover:null,muted:false,time:0,
+  const ui={screen:'menu',hero:0,opponent:1,slot:0,mode:'cpu',level:1,hover:null,muted:false,musicOff:false,time:0,
     shake:0,game:null,touch,sparks:[]};
   const layer=document.createElement('canvas');
   // Keep logical combat coordinates fixed. Match high-density screens up
@@ -15,6 +15,8 @@
   for(const stage of arenas)images[stage.id]=$(stage.id);
   ui.stage=arenas[0];
   try{
+    ui.musicOff=localStorage.getItem('arc-clash-music')==='off';
+    ui.muted=localStorage.getItem('arc-clash-muted')==='yes';
     const saved=localStorage.getItem('arc-clash-arena');
     ui.stage=arenas.find(stage=>stage.id===saved)||ui.stage;
   }catch{} // Storage is optional for local files.
@@ -76,10 +78,26 @@
     if(id===2||id===0)sound(tone*1.67,tone*1.31,.26,'sine',.05,.06);
     if(id===1)sound(81,29,.19,'triangle',.19,.056);
   }
+  const score=Music.create();
+  let intense=false;
+  function climax(){
+    const g=ui.game;
+    return ui.screen==='fight'&&g.phase==='fight'&&ui.mode!=='practice'&&
+      (g.remaining<=15*60||g.p.some(p=>p.hp<=250));
+  }
+  function mixScore(){
+    intense=climax();
+    score.setState({screen:ui.screen,stage:ui.stage.id,intense,
+      muted:ui.muted||ui.musicOff,hidden:document.hidden});
+  }
   function unlock(){
     if(!window.AudioContext)return;
     try{
-      audio ||= new AudioContext();
+      if(!audio){
+        audio=new AudioContext();
+        mixScore();
+        score.attach(audio);
+      }
       if(audio.state==='suspended')audio.resume().catch(()=>{});
     }catch{ui.muted=true;}
   }
@@ -93,6 +111,7 @@
       if(e.type==='roll')sound(124,43,.22,'triangle',.12);
       if(e.type==='dash')sound(172,55,.16,'triangle');
       if(e.type==='charge'){
+        if(e.key==='ult')score.duck(.95);
         if(e.key==='ult'&&ui.rig)ultimateSound(g.p[e.side].id,false);
         else if(ui.rig)skillSound(g.p[e.side].id,false);
         else sound(160,760,.32,'sine',.06);
@@ -154,11 +173,20 @@
     document.title='Arc Clash | '+(screen==='menu'?'Fighter Select':ui.stage.name);
     $('live').textContent=screen==='fight'?Duel.fighters[ui.hero].name+' versus '+Duel.fighters[ui.opponent].name+' at '+ui.stage.name:
       screen==='over'?Duel.fighters[ui.game.p[ui.game.winner].id].name+' wins':screen;
+    mixScore();
     buttonState='';
   }
   function activate(id){
     unlock();
-    if(id==='sound')ui.muted=!ui.muted;
+    if(id==='sound'||id==='music'){
+      if(id==='sound')ui.muted=!ui.muted;
+      else ui.musicOff=!ui.musicOff;
+      mixScore();
+      try{
+        localStorage.setItem('arc-clash-music',ui.musicOff?'off':'on');
+        localStorage.setItem('arc-clash-muted',ui.muted?'yes':'no');
+      }catch{}
+    }
     sound(390,520,.095,'sine',.045);
     if(id==='skill'||id==='ult'){
       if(ui.screen==='fight'&&ui.mode==='practice')inputs[0].press=id;
@@ -257,7 +285,7 @@
     last=0;
   }
   addEventListener('blur',blur);
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)blur();});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)blur();mixScore();});
   const step=1000/60;
   function frame(now){
     const dt=last?Math.min(now-last,100):step;
@@ -271,6 +299,7 @@
         inputs[0].press=inputs[1].press=null;
         inputs[0].jumpWithKick=inputs[1].jumpWithKick=false;
         effects(ui.game);
+        if(intense!==climax())mixScore();
         if(ui.game.phase==='over')change('over');
         dirty=true;
       }else if(ui.screen==='menu'&&!reduced){

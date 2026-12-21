@@ -39,6 +39,7 @@ Run `node --test combat.test.js` from the repository root with Node 20 or newer.
 | mesh.js | Software 3D renderer with perspective projection, depth buffer and flat shading |
 | fighters.js | Joint positions, two-segment limb poses, clothing, hair and weapon geometry |
 | view.js | Camera, arena, effects, HUD, move guide and menus |
+| music.js | Offline Web Audio score for selection, three arenas and match results. The note toggles music, the speaker toggles all audio. |
 | game.js | Input, frame clock, synthesized sounds, pause and touch controls |
 
 The fighters are procedural low-poly meshes. Combat uses a single lane with vertical jumping. Collision is tuned by attack range and height rather than per-triangle mesh contact. The arena and versus portraits are original AI-generated illustrations. The game has no online matchmaking.

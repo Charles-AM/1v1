@@ -668,6 +668,7 @@ test('each costume batches fittings once per joint with finite geometry',async()
       return bones.get(key);
     };
     outfit(id,bone);
+    if(id===3)assert.equal(bone("Head").children.length,0,"Hikuto fights unmasked");
     let count=0;
     for(const joint of bones.values()){
       assert(joint.children.length<=1);

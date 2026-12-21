@@ -5,8 +5,8 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 // Batch by joint so the trim and stitching cost no additional draw calls.
 export function outfit(id,bone){
   const groups=new Map();
-  const ink=0x1a1925, gold=0xdba757, cord=0x922637, slate=0x353546, ivory=0xf6e8cd;
-  const metal=0x9caacf, violet=0x71568e, jade=0x72dce1;
+  const ink=0x1a1925, gold=0xbc9058, cord=0x922637, slate=0x353546, ivory=0xf6e8cd;
+  const metal=0x9caacf, violet=0x594856, jade=0x67abaf;
   function add(parent,geometry,color){
     const g=geometry.index?geometry.toNonIndexed():geometry;
     g.deleteAttribute('uv');
@@ -28,7 +28,7 @@ export function outfit(id,bone){
     for(const side of [-1,1]){
       for(let i=0;i<5;i++){
         const a=2*i*Math.PI/5;
-        oval(head,side*51,185+19*Math.cos(a),-133+19*Math.sin(a),8,15,13,0xd1495c);
+        oval(head,side*51,185+19*Math.cos(a),-133+19*Math.sin(a),8,15,13,0xa9394a);
       }
       oval(head,side*59,185,-133,9,12,12,gold);
       oval(head,side*87,14,2,6,15,6,gold);
@@ -57,35 +57,12 @@ export function outfit(id,bone){
     for(let i=-6;i<=6;i++){
       const a=i*.203;
       oval(chest,130*Math.sin(a),5+142*(1-Math.cos(a)),131-50*(1-Math.cos(a)),
-        17,17,17,i%3===0?jade:0x254460);
+        14,14,14,i%3===0?jade:0x254460);
     }
-    add(chest,new T.OctahedronGeometry(1).scale(26,53,17).translate(0,-48,131),jade);
+    add(chest,new T.OctahedronGeometry(1).scale(22,43,14).translate(0,-48,131),jade);
   }
   if(id===3){
-    // Shaped half-mask. A dipped binding clears the ears and the centre
-    // ridge leaves room for both the nose and the moving jaw.
-    const cloth=[],indices=[],steps=36;
-    const rows=[[-70,77,102],[-51,91,115],[-15,106,134],[6,114,147],[37,121,146],[44,121,147]];
-    for(const [i,[y,w,d]] of rows.entries()){
-      for(let j=0;j<=steps;j++){
-        const a=j*2*Math.PI/steps,front=Math.max(0,Math.cos(a));
-        const fold=4*Math.cos(i*Math.PI+Math.sin(a)*3);
-        cloth.push(w*Math.sin(a),y+front**6*7-12*Math.abs(Math.sin(a)),(d+fold)*Math.cos(a));
-        if(!i||!j)continue;
-        const k=i*(steps+1)+j;
-        indices.push(k-steps-2,k-steps-1,k,k-steps-2,k,k-1);
-      }
-    }
-    const mask=new T.BufferGeometry();
-    mask.setAttribute('position',new T.Float32BufferAttribute(cloth,3));
-    mask.setIndex(indices);
-    mask.computeVertexNormals();
-    add(head,mask,ink);
-    for(const sign of [-1,1]){
-      for(let j=0;j<3;j++){
-        oval(head,sign*(98+j*4),-27+j*13,53,6,2,14,0x766480);
-      }
-    }
+    // Keep the face clear. Match the sash to the wrist and shin wraps.
     band(waist,27,-13,196,149,81,ink,.96);
     band(waist,32,-13,198,150,13,violet,1,.08);
   }
@@ -102,11 +79,11 @@ export function outfit(id,bone){
       cuff(-10,34,35,ivory);
       cuff(-15,35,5,0xaca18f,-.13);
     }else{
-      const dark=id===3,base=dark?ink:0xa62733;
+      const dark=id===3,base=dark?ink:0x79252b;
       for(let j=0;j<7;j++){
         const r=(dark?38:31)+j*.94;
         cuff(4+j*16,r,19,base);
-        cuff(8+j*16,r+1,3,dark?slate:0xd4523c,(j%2?1:-1)*.09);
+        cuff(8+j*16,r+1,3,dark?slate:0xa34b3b,(j%2?1:-1)*.09);
       }
       cuff(27,dark?42:35,10,dark?violet:ivory);
       cuff(97,dark?46:38,7,dark?metal:ink);
@@ -114,7 +91,7 @@ export function outfit(id,bone){
       for(let j=0;j<7;j++){
         const size=width+j*1.3;
         band(shin,-ankle+29+j*18,-7,size,size+7,21,base);
-        band(shin,-ankle+34+j*18,-7,size+1,size+8,4,dark?slate:0xd4523c,1,s*.09);
+        band(shin,-ankle+34+j*18,-7,size+1,size+8,4,dark?slate:0xa34b3b,1,s*.09);
       }
       band(shin,-ankle+122,-7,width+10,width+16,10,dark?violet:ivory);
     }
@@ -122,6 +99,8 @@ export function outfit(id,bone){
   const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.68});
   for(const [parent,parts] of groups){
     const mesh=new T.Mesh(mergeGeometries(parts),material);
+    mesh.receiveShadow=true;
+    mesh.castShadow=true;
     mesh.scale.setScalar(.001);
     mesh.name='Costume · '+parent.name;
     parent.add(mesh);

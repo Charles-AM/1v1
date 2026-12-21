@@ -13,7 +13,7 @@ const page = read('index.html')
     assert(!/<\/script/i.test(source), 'Unexpected script end in ' + name);
     return '<script>' + source + '</script>';
   });
-assert.equal((page.match(/<script>/g)||[]).length, 5);
+assert.equal((page.match(/<script>/g)||[]).length, 6);
 assert.equal((page.match(/data:image\/webp/g)||[]).length, 4);
 assert(!/(?:src|href)="(?!data:|#)|url\((?!data:)/.test(page), 'Unbundled resource');
 const out = path.join(__dirname,'dist','Arc-Clash.html');

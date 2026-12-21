@@ -18,8 +18,8 @@ function fighterLight(shader){
     float edge = 1.0 - abs(normal.z);
     float rim = edge*edge * (0.24 + 0.76*smoothstep(-0.35,0.6,normal.y));
     float lightFabric = smoothstep(0.18,0.64,dot(diffuseColor.rgb,vec3(0.21,0.72,0.07)));
-    outgoingLight += vec3(0.14,0.17,0.23) * rim * (1.0-lightFabric);
-    outgoingLight *= 1.0 - 0.55 * lightFabric * smoothstep(0.35,0.91,edge);
+    outgoingLight += vec3(0.061,0.069,0.085) * rim * (1.0-lightFabric);
+    outgoingLight *= 1.0 - 0.39 * lightFabric * smoothstep(0.35,0.91,edge);
     vec3 bright = max(outgoingLight - 0.68, vec3(0.0));
     outgoingLight -= bright * (bright / (bright + 0.32));
     #include <opaque_fragment>
@@ -35,11 +35,17 @@ function fighter(gltf,id,clip){
     m.frustumCulled=false;
     if(m.morphTargetInfluences)faces.push(m);
     const mat=m.material;
+    // Only solid surfaces cast shadows. The painted lashes and other face
+    // layers would otherwise leave dark streaks on the cheeks.
+    m.castShadow=/SKIN|CLOTH|HAIR/.test(mat.name);
+    m.receiveShadow=true;
     if(/CLOTH/.test(mat.name)){
       // Dye the existing fabric without painting over seams or folds.
-      mat.color.multiply(new T.Color([0xffe1d9,0xcadfff,0x86cbf6,0xada3da,0xffead5][id]));
+      mat.color.multiply(new T.Color([0xe3c9c5,0xa5b7ce,0x84b6c9,0x827884,0xf2decb][id]));
     }
-    mat.roughness=/HAIR/.test(mat.name)?.64:.82;
+    if(/SKIN/.test(mat.name))mat.color.multiply(new T.Color(0xffeee4));
+    if(/EyeWhite|EyeHighlight/.test(mat.name))mat.color.multiply(new T.Color(0xd8d5ce));
+    mat.roughness=/HAIR/.test(mat.name)?.56:/SKIN/.test(mat.name)?.76:.93;
     if(mat.map){
       mat.map.minFilter=T.LinearMipmapLinearFilter;
       mat.map.generateMipmaps=true;
@@ -53,6 +59,8 @@ function fighter(gltf,id,clip){
   const bone=(key,side='C')=>bones['J_Bip_'+side+'_'+key];
   outfit(id,bone);
   const hips=bone('Hips'),spine=bone('Spine'),chest=bone('Chest'),head=bone('Head');
+  // Keep the face, hair and accessories together. Preserve combat scale.
+  head.scale.multiply(new T.Vector3(.94,.975,.95));
   body.updateMatrixWorld(true);
   const height=head.getWorldPosition(new T.Vector3()).y+.152;
   const heightPx=[278,296,304,286,273][id];
@@ -484,10 +492,25 @@ window.loadFighters=async canvas=>{
   const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'});
   const scene=new T.Scene(), camera=new T.OrthographicCamera(0,1280,720,0,1,5000);
   camera.position.z=2300;
-  const sky=new T.HemisphereLight(0xfff8f4,0xe9d2f9,1.68);
-  const key=new T.DirectionalLight(0xffebd2,2.15);
-  key.position.set(3,6,7);
-  const rim=new T.DirectionalLight(0xffcfac,2.65);
+  const sky=new T.HemisphereLight(0xfff8f4,0xe9d2f9,1.36);
+  const key=new T.DirectionalLight(0xffebd2,2.38);
+  key.target.position.set(640,360,0);
+  key.position.set(1140,1160,1050);
+  scene.add(key.target);
+  // One shallow shadow map for both moving silhouettes and their clothing.
+  // Skip the extra geometry pass on touch devices.
+  if(!matchMedia('(pointer: coarse)').matches){
+    renderer.shadowMap.enabled=true;
+    renderer.shadowMap.type=T.PCFSoftShadowMap;
+    key.castShadow=true;
+    key.shadow.mapSize.set(1536,1536);
+    Object.assign(key.shadow.camera,{left:-740,right:740,top:700,bottom:-700,near:350,far:2500});
+    key.shadow.camera.updateProjectionMatrix();
+    key.shadow.normalBias=1.4;
+    key.shadow.bias=-.00022;
+    key.shadow.intensity=.66;
+  }
+  const rim=new T.DirectionalLight(0xffcfac,2.1);
   rim.position.set(-3,5,-5);
   scene.add(sky,key,rim);
   const faces=[],models=[],loader=new GLTFLoader();
