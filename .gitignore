@@ -13,3 +13,5 @@ test-results/
 *.blend
 *.blend1
 *.motion.json
+
+__pycache__/

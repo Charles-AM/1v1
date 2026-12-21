@@ -4,7 +4,7 @@ import {Bone,Quaternion,Vector3} from 'three';
 import {fitStrike} from './contact.mjs';
 import {swordSample} from './sword.mjs';
 import {makeWeapon} from './weapons.mjs';
-import {miroMotion,jabSample,strikeSample} from './motion.mjs';
+import {miroMotion,jabSample,strikeSample,swordMotion} from './motion.mjs';
 import duel from './combat.js';
 import install from './roster.js';
 
@@ -488,4 +488,27 @@ test('buffered sword finishers require a clean first hit',()=>{
     }
     assert.equal(q.hp,1000);
   }
+});
+
+test('optional sword captures use contact timing, blend through cancels and release to authored motion',()=>{
+  const names=['hips','spine','chest','upperChest','shoulder','arm','elbow','wrist'];
+  const bones=Object.fromEntries(names.map(name=>[name,new Bone()]));
+  const rest=new Map(Object.values(bones).map(b=>[b,b.quaternion.clone()]));
+  const frame=angle=>names.flatMap(name=>name==='arm'?[Math.sin(angle/2),0,0,Math.cos(angle/2)]:[0,0,0,1]);
+  const take=sign=>({frames:[frame(0),frame(sign),frame(sign*.8),frame(0)],impact:1});
+  const rig=swordMotion({bones:names,cuts:{down:take(1),cross:take(-1)}},bones,rest);
+  const pose=a=>{rig.reset();rig.apply(a);return bones.arm.quaternion.x;};
+  const first={key:'light',follow:0,t:12,cutImpact:12,m:duel.moves[0].light};
+  const x=pose(first);
+  assert(x>.4);
+  assert.equal(pose(first),x);
+  const second={...first,previousCut:first,follow:1};
+  assert.equal(pose({...second,t:0}),x);
+  assert.equal(pose(second),-x);
+  assert.equal(pose({...second,t:second.m.total}),0);
+  for(const key of ['heavy','skill','ult']){
+    assert.equal(pose({key,m:duel.moves[0][key],t:duel.moves[0][key].wind+1}),0);
+  }
+  assert.equal(pose({...first,follow:2}),0);
+  assert.equal(pose(null),0);
 });

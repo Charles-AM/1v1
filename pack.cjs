@@ -42,6 +42,19 @@ async function full(){
     models.find(model=>model.name==='Miro').motion=clip;
     console.log('Miro: custom idle and jab enabled');
   }
+  const nari=path.resolve(process.argv[2],'Nari.motion.json');
+  if(fs.existsSync(nari)){
+    const clip=JSON.parse(fs.readFileSync(nari,'utf8'));
+    assert.deepEqual(clip.bones,['J_Bip_C_Hips','J_Bip_C_Spine','J_Bip_C_Chest','J_Bip_C_UpperChest',
+      'J_Bip_R_Shoulder','J_Bip_R_UpperArm','J_Bip_R_LowerArm','J_Bip_R_Hand']);
+    for(const [key,{frames,impact}] of Object.entries(clip.cuts)){
+      assert(['down','cross','power'].includes(key));
+      assert(Number.isInteger(impact)&&impact>0&&impact<frames.length-1);
+      assert(frames.every(f=>f.length===clip.bones.length*4&&f.every(Number.isFinite)));
+      console.log('Nari:',key,frames.length,'frames');
+    }
+    models.find(model=>model.name==='Nari').motion=clip;
+  }
   const extra=[read('roster.js'),read('selection.js'),read('ultimate.js'),'window.arcAssets='+JSON.stringify(models)+';',bundle].join('\n');
   const license=read('node_modules/three/LICENSE');
   const content=page.replace('a two-fighter martial arts duel','a five-fighter martial arts duel')

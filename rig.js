@@ -3,7 +3,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {swordSample} from './sword.mjs';
 import {makeWeapon} from './weapons.mjs';
 import {fitStrike} from './contact.mjs';
-import {miroMotion} from './motion.mjs';
+import {miroMotion,swordMotion} from './motion.mjs';
 
 const {sin,cos,PI,min,max}=Math;
 const mix=(a,b,t)=>a+(b-a)*t;
@@ -51,7 +51,8 @@ function fighter(gltf,id,clip){
   const tmp=new T.Vector3(), tip=new T.Vector3();
   const rest=new Map();
   for(const b of Object.values(bones))rest.set(b,b.quaternion.clone());
-  const motion=clip?miroMotion(clip,bones,rest):null;
+  const motion=id===1&&clip?miroMotion(clip,bones,rest):null;
+  const sword=id===0&&clip?.cuts?swordMotion(clip,bones,rest):null;
   function rotate(b,x=0,y=0,z=0){
     b.quaternion.copy(rest.get(b));b.rotateY(y);b.rotateX(x);b.rotateZ(z);
   }
@@ -105,6 +106,7 @@ function fighter(gltf,id,clip){
   // Poses are evaluated from the simulation clock so hit-stop also freezes the rig.
   function pose(p,t,ko,won,portrait,rival){
     motion?.reset();
+    sword?.reset();
     const a=p.attack,kind=a?.key,special=kind==='skill'||kind==='ult';
     const ultimate=kind==='ult',skill=kind==='skill';
     const form=a?.form,sweep=form==='sweep',flying=form==='flying';
@@ -275,6 +277,7 @@ function fighter(gltf,id,clip){
       rotate(shin,knee);
       rotate(foot,lift-knee+(air?.36:0)-(front?0:(sweep?.15:.64)*extension));
     }
+    if(sword&&!portrait&&!ko&&!won&&!p.stun)sword.apply(a);
     if(motion){
       const weight=motion.apply(p,t,ko,won,portrait);
       body.rotation.y=mix(body.rotation.y,1.45,weight);
@@ -302,15 +305,23 @@ function fighter(gltf,id,clip){
       body.position.x=-min(75,max(0,room))*set*(1-reset)*height/heightPx;
     }
     if(weapon){
+      if(sword&&cut&&rival&&rival.distance>0){
+        // Leave enough blade between the guard and target on a crowded swing.
+        const {arm,elbow,hand}=arms[1];
+        const margin=(a.blocked??rival.guarding)?93:73;
+        const blend=ease(a.t/5)*ease((a.m.total-a.t)/7);
+        fitStrike(arm,elbow,hand,max(36,rival.distance-margin)*height/heightPx,false,blend);
+      }
       weapon.position.copy(arms[1].hand.localToWorld(tmp.set(-.073,-.025,.006)));
       if(id===0&&!portrait){
         // Turn the cutting plane in depth at close range. Keep the vertical
         // travel of the tip and the full blade length, even on a short cut.
-        const angle=cut?cut[4]:guardAngle;
+        let angle=cut?cut[4]:guardAngle;
         const scale=heightPx/height;
         const blocked=a?.blocked??rival?.guarding;
         const room=rival?rival.distance-(blocked?40:18):Infinity;
         const reach=weapon.userData.tip.x*scale;
+        if(angle<0)angle=max(angle,-Math.asin(min(1,max(0,(weapon.position.y*scale-8)/reach))));
         const projection=(room-weapon.position.x*scale)/reach;
         const turn=Math.acos(max(.19,min(.99,projection)));
         const drawn=cut&&a.follow===2&&kind==='light'?load*.46:0;

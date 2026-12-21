@@ -130,3 +130,35 @@ From the project directory on macOS, replace the animation folder below with you
 npm run build -- ..
 npm test
 ```
+
+### Nari sword motion playtest
+
+The local 3D build reads an optional `Nari.motion.json` alongside the character models. In Training, tap J for the descending cut, J again on hit for the rising return, or K for a heavy slam. J, J, J ends with the original thrust. The special and ultimate retain their own choreography.
+
+The current playtest adapts two sections of Sword_Combo_A and the overhead Sword_Slam from [Quaternius Universal Animation Library 2](https://quaternius.com/packs/universalanimationlibrary2.html), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Use the [animation-only DEF skeleton conversion](https://github.com/marginsystems/the-lost-storm/blob/5f407c6f696de16d46b4bbe8dce62dd85b43cf63/public/models/animations/combat.glb) as input. The importer samples the original 30 Hz timeline and transfers eight torso and sword-arm joints into Nari’s rest pose. Only the three trimmed sequences go into the local build.
+
+```sh
+node bake_sword.mjs ../Nari.vrm /path/to/combat.glb ../Nari.motion.json
+npm run build -- ..
+npm test
+```
+
+### Optional Mixamo replacement
+
+This alternative produces the same motion file. Keep a separate copy if you want to compare both versions. Use the same X Bot export settings as Miro. Mixamo labels several different clips “Sword And Shield Slash”. Check the description on each result and rename the files in a private folder before baking.
+
+| Description | Local filename | Input |
+| --- | --- | --- |
+| Sword And Shield Downward Slash | `Downward Slash.fbx` | J |
+| Sword And Shield Cross Slash | `Cross Slash.fbx` | J, J |
+| Sword And Shield Power Slash | `Power Slash.fbx` | K |
+
+One clip is enough. The browser uses the authored sword animation for missing moves. The captured torso and right arm blend with Nari’s existing footwork and free hand. The game controls blade clearance, hit timing, combo windows and recovery.
+
+```sh
+/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python-exit-code 1 --python bake_nari.py -- ../Nari.vrm /path/to/sword-clips ../Nari.motion.json
+npm run build -- ..
+npm test
+```
+
+By default Blender centers a short section on maximum forward wrist extension. To adjust a clip, place a JSON array of three integers in a file beside it with the same stem, for example `Cross Slash.json`. The numbers specify the first, contact and last frames at 60 fps, counting from zero. Repeat the bake and build after changing the trim.
