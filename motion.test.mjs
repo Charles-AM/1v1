@@ -1130,3 +1130,50 @@ test('jump selects backward or forward rotation relative to opponent on either s
     assert.equal(p.flip.direction,direction);
   }
 });
+
+test('double-tap forward dashes once for every fighter, facing either direction',()=>{
+  for(const id of duel.fighters.keys())for(const face of [-1,1]){
+    const g=duel.create('local',id),[p,q]=g.p;
+    g.phase='fight';p.x=640-face*230;q.x=640+face*230;p.face=face;
+    const forward=face===1?{right:true}:{left:true};
+    duel.step(g,forward);assert.equal(p.dash,0);
+    duel.step(g);const start=p.x;
+    duel.step(g,forward);assert.equal(p.dash,11);
+    assert(g.events.some(e=>e.type==='dash'));
+    assert.equal(p.dashDir,face);
+    let count=1;
+    for(let i=0;i<20;i++){
+      duel.step(g,forward);
+      count+=g.events.filter(e=>e.type==='dash').length;
+    }
+    assert.equal(count,1);
+    assert((p.x-start)*face>140);
+    assert.equal(p.dash,0);
+    assert(!p.roll);
+    duel.step(g);duel.step(g,forward);duel.step(g);duel.step(g,forward);
+    assert.equal(p.dash,0);
+  }
+});
+
+test('forward dash requires two fresh taps within the window and no guard or duck',()=>{
+  for(const modifier of [{},{guard:true},{duck:true}]){
+    const g=spar(400),[p]=g.p;
+    duel.step(g,{right:true});
+    for(let i=0;i<(modifier.guard||modifier.duck?1:18);i++)duel.step(g);
+    duel.step(g,{right:true,...modifier});
+    assert.equal(p.dash,0);
+  }
+  const g=spar(400);
+  for(let i=0;i<24;i++){
+    duel.step(g,{right:true});
+    assert.equal(g.p[0].dash,0);
+  }
+});
+
+test('Miro retains the lunge after completing a forward dash',()=>{
+  const g=spar(400),[p]=g.p;
+  duel.step(g,{right:true});duel.step(g);duel.step(g,{right:true});
+  while(p.dash)duel.step(g);
+  duel.step(g,{press:'light'});
+  assert.equal(p.attack.form,'lunge');
+});

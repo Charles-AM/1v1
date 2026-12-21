@@ -76,9 +76,9 @@ The local build strips unused morph targets, repacks textures and keeps the skel
 
 Check out a previous checkpoint in a separate directory with `git worktree add ../arc-restore <commit>`. The original two-character build at `6d6b885` runs directly from index.html. For a checkpoint with the five-fighter renderer, follow the local build instructions above.
 
-### Back roll
+### Dash and back roll
 
-In the five-fighter build, tap away from the opponent twice within 16 frames (about a quarter second). Use ← ← when facing right and → → when facing left. Local Player 2 uses A or D. A single tap or a held direction still walks.
+In the five-fighter build, tap away from the opponent twice within 16 frames (about a quarter second). Use ← ← when facing right and → → when facing left. Local Player 2 uses A or D. Tap toward the opponent twice within 15 frames to dash forward (→ → facing right, ← ← facing left). U remains a dash shortcut. A single tap or a held direction still walks.
 
 Each double tap triggers one back roll lasting 0.6 seconds. The middle of the roll avoids ordinary light and heavy strikes. A low jab, skill or ultimate still connects if it reaches you. The roll shortens near the arena edge and shows **NO ROOM** at the wall. Training displays the recovery timer.
 
@@ -137,7 +137,7 @@ Pick Miro as Player 1 in Training. He starts within jab range. Tap the keys in s
 | K | Front kick |
 | Down + J or Down + K | Crouching jab. A jumping rival avoids it. |
 | Up then K | Flying kick |
-| Double-tap toward the opponent, then J | Lunging punch |
+| Double-tap toward the opponent with J on the second tap, or J after the dash | Lunging punch |
 | Hold L and tap J just before a close strike | Intercept and counter |
 | I or J, J, I | Iron Rush. Drive forward with a straight punch. |
 | O or J, J, O | Mountain Breaker. Five rapid alternating punches and a finishing uppercut; six confirmed hits with normal punch impacts, subtle blue sparks and restrained camera shake. |

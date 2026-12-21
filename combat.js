@@ -22,7 +22,7 @@ const Duel = (() => {
     return {id,side,x:side?852:428,face:side?-1:1,y:0,vy:0,vx:0,walk:0,stride:0,
       hp:maxHealth,trail:maxHealth,maxHp:maxHealth,meter:35,guard:100,guardDelay:0,guarding:false,parry:0,duck:0,
       parryDelay:0,stun:0,stunMax:0,dash:0,dashDelay:0,dashDir:1,hit:0,
-      roll:null,rollDelay:0,lastBack:-Infinity,prevDir:0,attack:null,buffer:null,chain:0,combo:0,comboTime:0,notice:'',noticeTime:0};
+      roll:null,rollDelay:0,lastBack:-Infinity,lastForward:-Infinity,lungeUntil:-Infinity,prevDir:0,attack:null,buffer:null,chain:0,combo:0,comboTime:0,notice:'',noticeTime:0};
   }
   function create(mode='cpu',hero=0,level=1,random=Math.random,opponent=hero===0?1:0){
     const game={mode,hero,level,random,opponent,wins:[0,0],round:1,tick:0,events:[]};
@@ -151,6 +151,12 @@ const Duel = (() => {
     p.lastForward=p.lungeUntil=-Infinity;
     notice(p,'BACK ROLL',total);
   }
+  function startDash(g,p,direction){
+    p.dash=12;p.dashDir=direction;p.dashDelay=41;
+    p.guarding=false;p.parry=0;p.buffer=null;
+    p.lastForward=p.lastBack=p.lungeUntil=-Infinity;
+    event(g,'dash',p);
+  }
   function advanceRoll(g,p){
     const r=p.roll;
     const progress=t=>{
@@ -197,9 +203,18 @@ const Duel = (() => {
       }
       p.backDir=tap;
       p.lastBack=back?g.tick:-Infinity;
-      if(karate&&tap===p.face){
-        if(g.tick-p.lastForward<=15)p.lungeUntil=g.tick+12;
-        p.lastForward=g.tick;
+      const forward=tap===p.face&&!input.guard&&!input.duck;
+      const doubleForward=forward&&p.forwardDir===tap&&g.tick-p.lastForward<=15;
+      p.forwardDir=tap;
+      p.lastForward=forward?g.tick:-Infinity;
+      if(doubleForward){
+        p.lastForward=-Infinity;
+        // Keep Miro's existing direct double-tap + J lunge shortcut.
+        if(karate&&p.buffer?.key==='light')p.lungeUntil=g.tick+12;
+        else if(!p.buffer&&!p.dashDelay){
+          startDash(g,p,tap);
+          if(karate)p.lungeUntil=g.tick+24;
+        }
       }
     }
     let finish,previousCut,previousLotus;
@@ -223,8 +238,7 @@ const Duel = (() => {
         p.vy=17.5;p.y=1;
       }
       if(key==='dash' && !p.dashDelay && !p.y){
-        p.dash=12;p.dashDir=dir||p.face;p.dashDelay=41;
-        p.guarding=false;p.buffer=null;event(g,'dash',p);
+        startDash(g,p,dir||p.face);
       }else if(key==='jump'&&!p.y){
         p.vy=karate?15.8:17.5;p.y=1;p.flip=karate?{age:0,direction:dir===-p.face?-1:1}:null;p.buffer=null;p.guarding=false;
       }else if(moves[p.id][key]){
@@ -314,7 +328,7 @@ const Duel = (() => {
   }
   function stagger(p,frames){
     p.stun=p.stunMax=frames;
-    p.roll=null;p.flip=null;p.lastBack=-Infinity;
+    p.roll=null;p.flip=null;p.lastBack=p.lastForward=p.lungeUntil=-Infinity;
     p.attack=null;p.dash=0;p.guarding=false;p.buffer=null;p.parry=0;p.duck=0;
   }
   function resolve(g,p,q,a,shot){

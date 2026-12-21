@@ -469,16 +469,16 @@ function createView(canvas,layer,images){
         const help=roster[hero].lotus?[
          'J   Silk Palm      •      J J   Shin Tap      •      K   Crescent kick misses crouching rivals.',
          'J J J   Twin Palms pushes them away.      J J K   Axe Heel keeps you close.',
-         'Hold away + K   Fade Kick springs back on contact, even against a block.',
+         'Hold away + K   Fade Kick.      •      Double-tap forward to dash, backward to roll.',
          'I   Rising Heel (30) catches jumps.      O   Sky Lotus (100) launches with a flying spin.'
         ]:roster[hero].karate?[
          'J J J   Rising uppercut      •      J J K   Roundhouse      •      K   Front kick',
-         'Down + K   Sweep      •      Jump + K   Flying kick      •      Double-tap forward + J   Lunge',
-         'L + J   Timed counter      •      Double-tap away from your rival to roll backward.',
+         'Down + K   Low jab      •      Jump + K   Flying kick      •      Double forward + J   Lunge',
+         'Double-tap forward to dash, backward to roll.      •      L + J   Timed counter',
          'I   Iron Rush (30) breaks weakened guards.      O   Mountain Breaker (100).      Try J J I.'
         ]:[roster[hero].sword?'J   Thrust      •      J J   Rising cut      •      J J J   Pierce      •      K   Spin slash':
          'Hold Down to duck under light attacks. Time your guard before impact to parry.',
-         ui.rig?'Double-tap away from your rival to roll back. Skills cost 30 focus. Ultimates cost 100.':
+         ui.rig?'Double-tap forward to dash, backward to roll. Skills cost 30 focus.':
          'Chain light hits into a finisher. A skill costs 30 focus. An ultimate costs 100.',
          ui.rig?'I   '+roster[hero].skill+'   •   '+roster[hero].special.help:'Nari lunges with Petal Step. Ren attacks from range with Echo Seal.',
          mode==='local'?'First to two rounds wins. Press Esc to pause.':'Solo also supports WASD and numpad 4 / 6 / 8 / 2. Press Esc to pause.'];
