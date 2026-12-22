@@ -249,7 +249,8 @@ function createView(canvas,layer,images){
           ctx.fillStyle=f.color+'29';ctx.beginPath();ctx.ellipse(48,-138,58,99,0,-1.49,1.49);
           ctx.fill();ctx.stroke();
         }
-        if(p.dash)for(let j=0;j<7;j++)path([[-134-j*9,-45-j*22],[0,-48-j*22]],null,f.glow,1.8);
+        // Miro's dash is physical footwork, without an energy streak.
+        if(p.dash&&!(ui.rig&&p.id===1))for(let j=0;j<7;j++)path([[-134-j*9,-45-j*22],[0,-48-j*22]],null,f.glow,1.8);
         ctx.restore();
         if(a){
           if(ui.rig&&(a.key==='ult'||p.id===2))continue;
